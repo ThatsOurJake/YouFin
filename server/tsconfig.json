@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "rootDir": ".",
+    "outDir": "dist",
+    "declaration": true,
+    "sourceMap": true,
+    "types": ["node"]
+  },
+  "include": [
+    "index.ts",
+    "config.ts",
+    "api/**/*.ts",
+    "services/**/*.ts",
+    "workers/**/*.ts",
+    "utils/**/*.ts"
+  ]
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+*.log
+
+# Build output
+client/dist
+server/dist
+packages/shared/dist
+
+# Runtime data
+data
+.DS_Store

@@ -1,0 +1,95 @@
+import type { ProjectSubmission, VideoSubmission } from "./schemas";
+
+const escapeXml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+
+const optionalTag = (tagName: string, value?: string | number) => {
+  if (value === undefined || value === null || `${value}`.trim().length === 0) {
+    return "";
+  }
+
+  return `  <${tagName}>${escapeXml(`${value}`)}</${tagName}>`;
+};
+
+export const buildMovieNfo = (
+  video: Extract<VideoSubmission, { videoKind: "MOVIE" }>,
+) => {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    "<movie>",
+    `  <title>${escapeXml(video.movieDetails.title)}</title>`,
+    optionalTag("originaltitle", video.originalTitle),
+    optionalTag("plot", video.description),
+    optionalTag("year", video.movieDetails.year ?? video.releaseYear),
+    optionalTag("studio", video.uploader),
+    "</movie>",
+  ];
+
+  return lines.filter((line) => line.length > 0).join("\n");
+};
+
+export const buildEpisodeNfo = (
+  video: Extract<VideoSubmission, { videoKind: "EPISODE" }>,
+) => {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    "<episodedetails>",
+    `  <title>${escapeXml(video.episodeDetails.episodeTitle)}</title>`,
+    `  <showtitle>${escapeXml(video.episodeDetails.seriesTitle)}</showtitle>`,
+    optionalTag("season", video.episodeDetails.seasonNumber),
+    optionalTag("episode", video.episodeDetails.episodeNumber),
+    optionalTag("plot", video.description),
+    optionalTag("studio", video.uploader),
+    optionalTag("aired", video.uploadedAt),
+    "</episodedetails>",
+  ];
+
+  return lines.filter((line) => line.length > 0).join("\n");
+};
+
+export const buildTvShowNfo = (
+  project: Pick<ProjectSubmission, "seriesDetails">,
+) => {
+  if (!project.seriesDetails) {
+    return undefined;
+  }
+
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    "<tvshow>",
+    `  <title>${escapeXml(project.seriesDetails.title)}</title>`,
+    optionalTag("plot", project.seriesDetails.description),
+    optionalTag("year", project.seriesDetails.year),
+    "</tvshow>",
+  ];
+
+  return lines.filter((line) => line.length > 0).join("\n");
+};
+
+export const buildSeasonNfo = (
+  seasonNumber: number,
+  seasonName?: string,
+) => {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    "<season>",
+    `  <seasonnumber>${seasonNumber}</seasonnumber>`,
+    optionalTag("title", seasonName),
+    "</season>",
+  ];
+
+  return lines.filter((line) => line.length > 0).join("\n");
+};
+
+export const buildVideoNfo = (video: VideoSubmission) => {
+  if (video.videoKind === "MOVIE") {
+    return buildMovieNfo(video);
+  }
+
+  return buildEpisodeNfo(video);
+};
