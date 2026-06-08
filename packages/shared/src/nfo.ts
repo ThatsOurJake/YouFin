@@ -4,9 +4,7 @@ const escapeXml = (value: string) =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
+    .replaceAll(">", "&gt;");
 
 const optionalTag = (tagName: string, value?: string | number) => {
   if (value === undefined || value === null || `${value}`.trim().length === 0) {
@@ -74,12 +72,14 @@ export const buildTvShowNfo = (
 export const buildSeasonNfo = (
   seasonNumber: number,
   seasonName?: string,
+  seasonDescription?: string,
 ) => {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     "<season>",
     `  <seasonnumber>${seasonNumber}</seasonnumber>`,
     optionalTag("title", seasonName),
+    optionalTag("plot", seasonDescription),
     "</season>",
   ];
 

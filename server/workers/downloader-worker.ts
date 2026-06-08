@@ -18,6 +18,8 @@ import type {
 
 const YT_DLP_BINARY = "yt-dlp";
 const OUTPUT_TEMPLATE_MARKER = ".%(ext)s";
+const BEST_MP4_FORMAT_SELECTOR =
+  "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b";
 
 const logger = loggerBuilder({ location: "DownloadWorker" });
 
@@ -42,6 +44,10 @@ const runYtDlpDownload = (
     const args = [
       "--newline",
       "--no-progress",
+      "--format",
+      BEST_MP4_FORMAT_SELECTOR,
+      "--merge-output-format",
+      "mp4",
       "-o",
       outputTemplatePath,
       sourceUrl,
@@ -123,10 +129,14 @@ const writeSeriesLevelNfoIfNeeded = async (payload: DownloadWorkerPayload) => {
   const seasonNumber = payload.videoJob.episodeDetails.seasonNumber;
   const seasonName = payload.seriesDetails.seasonNames?.[seasonNumber.toString()] ??
     payload.seriesDetails.seasonName;
+  const seasonDescription = payload.seriesDetails.seasonDescriptions?.[
+    seasonNumber.toString()
+  ];
   const seasonNfoRelativePath = buildSeasonNfoRelativePath(
     payload.seriesDetails.title,
     seasonNumber,
     payload.seriesDetails.year,
+    payload.seriesDetails.seasonFolderNames?.[seasonNumber.toString()],
   );
   const seasonNfoAbsolutePath = posixRelativeToAbsolute(
     payload.downloadRoot,
@@ -136,7 +146,7 @@ const writeSeriesLevelNfoIfNeeded = async (payload: DownloadWorkerPayload) => {
   await ensureParentDirectory(seasonNfoAbsolutePath);
   await fs.writeFile(
     seasonNfoAbsolutePath,
-    buildSeasonNfo(seasonNumber, seasonName),
+    buildSeasonNfo(seasonNumber, seasonName, seasonDescription),
     "utf8",
   );
 

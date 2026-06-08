@@ -1,99 +1,223 @@
 import {
-  buildSeasonNfo,
+  buildSeasonNfoRelativePath,
+  buildSeriesNfoRelativePath,
   buildTvShowNfo,
   buildVideoArtifactPlan,
-  buildVideoNfo,
   type ProjectSubmission,
 } from "@yt/shared";
-import { Card, Col, Divider, Row, Space, Tag, Typography } from "antd";
+import { Button, Space, Tabs, Typography } from "antd";
+import { useMemo } from "react";
+import { ReviewEpisodesTab } from "./review-screen/ReviewEpisodesTab";
+import { ReviewFileTreeTab } from "./review-screen/ReviewFileTreeTab";
+import { ReviewNfoTab } from "./review-screen/ReviewNfoTab";
+import {
+  buildTreeLines,
+  type EpisodeVideo,
+  formatBytesEstimate,
+} from "./review-screen/shared";
 
 const { Text, Title } = Typography;
 
 interface ReviewScreenProps {
   draft: ProjectSubmission;
+  unsortedVideoIds: Set<string>;
+  includedVideoIds: Set<string>;
+  onIncludedVideoIdsChange: (next: Set<string>) => void;
+  onBackToEdits: () => void;
+  onProceed: () => void;
+  isSubmitting: boolean;
 }
 
-export const ReviewScreen = ({ draft }: ReviewScreenProps) => {
+export const ReviewScreen = ({
+  draft,
+  unsortedVideoIds,
+  includedVideoIds,
+  onIncludedVideoIdsChange,
+  onBackToEdits,
+  onProceed,
+  isSubmitting,
+}: ReviewScreenProps) => {
+  const assignedEpisodes = useMemo(
+    () =>
+      draft.videos.filter(
+        (video): video is EpisodeVideo =>
+          video.videoKind === "EPISODE" && !unsortedVideoIds.has(video.videoId),
+      ),
+    [draft.videos, unsortedVideoIds],
+  );
+
+  const unsortedEpisodes = useMemo(
+    () =>
+      draft.videos.filter(
+        (video): video is EpisodeVideo =>
+          video.videoKind === "EPISODE" && unsortedVideoIds.has(video.videoId),
+      ),
+    [draft.videos, unsortedVideoIds],
+  );
+
+  const assignedBySeason = useMemo(() => {
+    const bySeason = new Map<number, typeof assignedEpisodes>();
+
+    for (const episode of assignedEpisodes) {
+      const seasonNumber = episode.episodeDetails.seasonNumber;
+      if (!bySeason.has(seasonNumber)) {
+        bySeason.set(seasonNumber, []);
+      }
+
+      bySeason.get(seasonNumber)?.push(episode);
+    }
+
+    return [...bySeason.entries()].sort((left, right) => left[0] - right[0]);
+  }, [assignedEpisodes]);
+
+  const includedVideos = useMemo(
+    () => draft.videos.filter((video) => includedVideoIds.has(video.videoId)),
+    [draft.videos, includedVideoIds],
+  );
+
+  const includedEpisodes = useMemo(
+    () =>
+      includedVideos.filter(
+        (video): video is EpisodeVideo => video.videoKind === "EPISODE",
+      ),
+    [includedVideos],
+  );
+
+  const selectedVideoCount = includedVideoIds.size;
+  const skippedCount = draft.videos.length - selectedVideoCount;
+  const totalSeconds = draft.videos
+    .filter((video) => includedVideoIds.has(video.videoId))
+    .reduce((sum, video) => sum + (video.durationSeconds ?? 0), 0);
+
+  const toggleIncluded = (videoId: string, checked: boolean) => {
+    const next = new Set(includedVideoIds);
+
+    if (checked) {
+      next.add(videoId);
+    } else {
+      next.delete(videoId);
+    }
+
+    onIncludedVideoIdsChange(next);
+  };
+
   const tvShowNfo =
     draft.treatmentMode !== "MOVIE" ? buildTvShowNfo(draft) : undefined;
-  const seasonNumbers = draft.videos
-    .filter((video) => video.videoKind === "EPISODE")
-    .map((video) => video.episodeDetails.seasonNumber)
-    .filter((value, index, values) => values.indexOf(value) === index)
-    .sort((left, right) => left - right);
+  const seasonNumbers = [
+    ...new Set(
+      includedEpisodes.map((video) => video.episodeDetails.seasonNumber),
+    ),
+  ].sort((left, right) => left - right);
+
+  const fileTreeLines = useMemo(() => {
+    const outputPaths = new Set<string>();
+
+    for (const video of includedVideos) {
+      const plan = buildVideoArtifactPlan(draft, video);
+      outputPaths.add(plan.mediaPreviewRelativePath);
+      outputPaths.add(plan.nfoRelativePath);
+
+      if (plan.thumbnailRelativePath) {
+        outputPaths.add(plan.thumbnailRelativePath);
+      }
+    }
+
+    if (draft.treatmentMode !== "MOVIE" && draft.seriesDetails) {
+      if (includedEpisodes.length > 0) {
+        outputPaths.add(
+          buildSeriesNfoRelativePath(
+            draft.seriesDetails.title,
+            draft.seriesDetails.year,
+          ),
+        );
+      }
+
+      for (const seasonNumber of seasonNumbers) {
+        outputPaths.add(
+          buildSeasonNfoRelativePath(
+            draft.seriesDetails.title,
+            seasonNumber,
+            draft.seriesDetails.year,
+            draft.seriesDetails.seasonFolderNames?.[seasonNumber.toString()],
+          ),
+        );
+      }
+    }
+
+    return buildTreeLines(
+      [...outputPaths].sort((left, right) => left.localeCompare(right)),
+    );
+  }, [draft, includedVideos, includedEpisodes, seasonNumbers]);
+
+  const tabItems = [
+    ...(draft.treatmentMode !== "MOVIE"
+      ? [
+        {
+          key: "episodes",
+          label: "Episodes",
+          children: (
+            <ReviewEpisodesTab
+              draft={draft}
+              assignedBySeason={assignedBySeason}
+              unsortedEpisodes={unsortedEpisodes}
+              includedVideoIds={includedVideoIds}
+              onToggleIncluded={toggleIncluded}
+            />
+          ),
+        },
+      ]
+      : []),
+    {
+      key: "nfo",
+      label: "NFO files",
+      children: (
+        <ReviewNfoTab
+          draft={draft}
+          tvShowNfo={tvShowNfo}
+          includedEpisodes={includedEpisodes}
+          includedVideos={includedVideos}
+          seasonNumbers={seasonNumbers}
+        />
+      ),
+    },
+    {
+      key: "tree",
+      label: "File tree",
+      children: <ReviewFileTreeTab fileTreeLines={fileTreeLines} />,
+    },
+  ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      {tvShowNfo && (
-        <Card
-          title="Series NFO Preview"
-          className="glass-card"
-          variant="borderless"
-        >
-          <pre className="nfo-preview">{tvShowNfo}</pre>
-          {seasonNumbers.length > 0 && (
-            <>
-              <Divider />
-              <Text strong>Season NFO Files</Text>
-              {seasonNumbers.map((seasonNumber) => (
-                <div key={seasonNumber}>
-                  <Text>{`Season ${seasonNumber}`}</Text>
-                  <pre className="nfo-preview">
-                    {buildSeasonNfo(
-                      seasonNumber,
-                      draft.seriesDetails?.seasonNames?.[
-                      seasonNumber.toString()
-                      ] ?? draft.seriesDetails?.seasonName,
-                    )}
-                  </pre>
-                </div>
-              ))}
-            </>
-          )}
-        </Card>
-      )}
+    <div className="review-screen-shell">
+      <div className="review-modal-header">
+        <Title level={4} className="u-m-0">
+          Review project plan
+        </Title>
+        <Text type="secondary" className="u-text-11">
+          {`${draft.seriesDetails?.title ?? "Project"} • ${draft.seriesDetails?.year ?? "No year"} • ${assignedEpisodes.length} assigned • ${unsortedEpisodes.length} unsorted`}
+        </Text>
+      </div>
 
-      {draft.videos.map((video, index) => {
-        const artifactPlan = buildVideoArtifactPlan(draft, video);
-        const nfoContent = buildVideoNfo(video);
+      <Tabs
+        defaultActiveKey={draft.treatmentMode === "MOVIE" ? "nfo" : "episodes"}
+        className="review-tabs"
+        items={tabItems}
+      />
 
-        return (
-          <Card
-            key={video.videoId}
-            title={
-              <Space>
-                <span>{`Video ${index + 1}`}</span>
-                <Tag color={video.videoKind === "MOVIE" ? "blue" : "green"}>
-                  {video.videoKind}
-                </Tag>
-              </Space>
-            }
-            className="glass-card"
-            variant="borderless"
-          >
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={12}>
-                <Title level={5}>Planned media output</Title>
-                <Text code>{artifactPlan.mediaPreviewRelativePath}</Text>
-              </Col>
-              <Col xs={24} md={12}>
-                <Title level={5}>Planned NFO output</Title>
-                <Text code>{artifactPlan.nfoRelativePath}</Text>
-              </Col>
-              {artifactPlan.thumbnailRelativePath && (
-                <Col xs={24}>
-                  <Title level={5}>Planned thumbnail output</Title>
-                  <Text code>{artifactPlan.thumbnailRelativePath}</Text>
-                </Col>
-              )}
-              <Col xs={24}>
-                <Title level={5}>NFO preview</Title>
-                <pre className="nfo-preview">{nfoContent}</pre>
-              </Col>
-            </Row>
-          </Card>
-        );
-      })}
-    </Space>
+      <div className="review-modal-footer">
+        <Space size={12} wrap>
+          <Text type="secondary">{`Episodes: ${selectedVideoCount}`}</Text>
+          <Text type="secondary">{`Skipped: ${skippedCount}`}</Text>
+          <Text type="secondary">{`Estimated size: ${formatBytesEstimate(totalSeconds)}`}</Text>
+        </Space>
+
+        <Space>
+          <Button onClick={onBackToEdits}>Back to edits</Button>
+          <Button type="primary" loading={isSubmitting} onClick={onProceed}>
+            Proceed
+          </Button>
+        </Space>
+      </div>
+    </div>
   );
 };

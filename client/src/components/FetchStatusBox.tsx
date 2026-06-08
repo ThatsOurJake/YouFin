@@ -1,4 +1,6 @@
-import { Alert } from "antd";
+import { Typography } from "antd";
+
+const { Text } = Typography;
 
 export type FetchStatus = "IDLE" | "DRAFT_LOADED" | "FETCHING" | "ERROR";
 
@@ -13,43 +15,36 @@ export const FetchStatusBox = ({
 }: FetchStatusBoxProps) => {
   if (status === "FETCHING") {
     return (
-      <Alert
-        type="info"
-        showIcon
-        message="Fetching metadata"
-        description="Collecting metadata from URL. Existing editor state cleared for new fetch."
-      />
+      <div className="fetch-status-inline info">
+        <span className="fetch-dot" />
+        <Text type="secondary" className="u-text-11">
+          Fetching metadata...
+        </Text>
+      </div>
     );
   }
 
   if (status === "DRAFT_LOADED") {
     return (
-      <Alert
-        type="success"
-        showIcon
-        message="Metadata loaded"
-        description="Editor ready. You can regroup seasons, edit fields, and open review modal."
-      />
+      <div className="fetch-status-inline success">
+        <span className="fetch-dot" />
+        <Text type="secondary" className="u-text-11">
+          Metadata loaded
+        </Text>
+      </div>
     );
   }
 
   if (status === "ERROR") {
     return (
-      <Alert
-        type="error"
-        showIcon
-        message="Metadata fetch failed"
-        description={errorMessage ?? "Could not fetch metadata for provided URL."}
-      />
+      <div className="fetch-status-inline error">
+        <span className="fetch-dot" />
+        <Text type="secondary" className="u-text-11">
+          {errorMessage ?? "Metadata fetch failed"}
+        </Text>
+      </div>
     );
   }
 
-  return (
-    <Alert
-      type="info"
-      showIcon
-      message="Ready for URL input"
-      description="Paste single video or playlist URL, then fetch metadata to start editing."
-    />
-  );
+  return null;
 };

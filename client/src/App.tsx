@@ -1,7 +1,6 @@
 import { type ProjectSubmission, projectSubmissionSchema } from "@yt/shared";
 import {
   Button,
-  Card,
   ConfigProvider,
   Input,
   Layout,
@@ -9,6 +8,7 @@ import {
   Modal,
   message,
   Space,
+  Tag,
   Typography,
 } from "antd";
 import { useEffect, useState } from "react";
@@ -30,7 +30,33 @@ import {
 } from "./utils/draft-builder";
 import "./App.css";
 
-const { Header, Content } = Layout;
+const { Header, Content, Footer } = Layout;
+
+const SAVED_DRAFT_KEY = "youfin.savedDraft.v1";
+
+const getSortedAndUnsortedCounts = (
+  draft: ProjectSubmission | null,
+  unsortedVideoIds: Set<string>,
+) => {
+  if (!draft) {
+    return {
+      sortedCount: 0,
+      unsortedCount: 0,
+    };
+  }
+
+  if (draft.treatmentMode === "MOVIE") {
+    return {
+      sortedCount: draft.videos.length,
+      unsortedCount: 0,
+    };
+  }
+
+  return {
+    sortedCount: draft.videos.length - unsortedVideoIds.size,
+    unsortedCount: unsortedVideoIds.size,
+  };
+};
 
 const firstValidationError = (
   error: ReturnType<typeof projectSubmissionSchema.safeParse>,
@@ -50,6 +76,12 @@ const firstValidationError = (
 const App = () => {
   const [sourceUrl, setSourceUrl] = useState("");
   const [draft, setDraft] = useState<ProjectSubmission | null>(null);
+  const [unsortedVideoIds, setUnsortedVideoIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [includedVideoIds, setIncludedVideoIds] = useState<Set<string>>(
+    new Set(),
+  );
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isFetchingMetadata, setIsFetchingMetadata] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,6 +94,12 @@ const App = () => {
   const currentRoute = location.pathname.startsWith("/jobs")
     ? "/jobs"
     : "/input";
+  const isInputRoute = currentRoute === "/input";
+  const { sortedCount, unsortedCount } = getSortedAndUnsortedCounts(
+    draft,
+    unsortedVideoIds,
+  );
+  const skippedCount = unsortedCount;
 
   useEffect(() => {
     if (!draft) {
@@ -84,6 +122,11 @@ const App = () => {
       return;
     }
 
+    if (sortedCount === 0) {
+      messageApi.warning("Assign at least one video before opening review");
+      return;
+    }
+
     const normalizedDraft = withFallbackEpisodeNumbers(draft);
     const validation = projectSubmissionSchema.safeParse(normalizedDraft);
 
@@ -95,6 +138,10 @@ const App = () => {
     }
 
     setDraft(validation.data);
+    const assignedVideoIds = validation.data.videos
+      .filter((video) => !unsortedVideoIds.has(video.videoId))
+      .map((video) => video.videoId);
+    setIncludedVideoIds(new Set(assignedVideoIds));
     setIsReviewModalOpen(true);
   };
 
@@ -103,8 +150,20 @@ const App = () => {
       return;
     }
 
+    const filteredDraft = {
+      ...draft,
+      videos: draft.videos.filter((video) =>
+        includedVideoIds.has(video.videoId),
+      ),
+    };
+
+    if (filteredDraft.videos.length === 0) {
+      messageApi.error("No episodes selected to process");
+      return;
+    }
+
     const validation = projectSubmissionSchema.safeParse(
-      withFallbackEpisodeNumbers(draft),
+      withFallbackEpisodeNumbers(filteredDraft),
     );
 
     if (!validation.success) {
@@ -120,6 +179,8 @@ const App = () => {
       messageApi.success("Project queued successfully");
       setIsReviewModalOpen(false);
       setDraft(null);
+      setUnsortedVideoIds(new Set());
+      setIncludedVideoIds(new Set());
       setFetchStatus("IDLE");
       setFetchError(undefined);
       navigate("/jobs");
@@ -132,13 +193,61 @@ const App = () => {
     }
   };
 
+  const handleSaveDraft = () => {
+    if (!draft) {
+      messageApi.info("No draft to save yet");
+      return;
+    }
+
+    const payload = {
+      draft,
+      unsortedVideoIds: [...unsortedVideoIds],
+      savedAt: new Date().toISOString(),
+    };
+
+    localStorage.setItem(SAVED_DRAFT_KEY, JSON.stringify(payload));
+    messageApi.success("Draft saved locally");
+  };
+
   return (
     <ConfigProvider
       theme={{
         token: {
-          colorPrimary: "#0f766e",
-          borderRadius: 10,
-          fontFamily: "Space Grotesk, Avenir Next, sans-serif",
+          colorPrimary: "#6d28d9",
+          colorInfo: "#7c3aed",
+          colorSuccess: "#059669",
+          colorWarning: "#d97706",
+          colorError: "#dc2626",
+          colorText: "#0f172a",
+          colorTextSecondary: "#64748b",
+          colorBorder: "#e2e8f0",
+          colorBgContainer: "#f8fafc",
+          colorFillTertiary: "#f1f5f9",
+          borderRadius: 8,
+          borderRadiusSM: 6,
+          borderRadiusLG: 8,
+          fontFamily:
+            "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif",
+          fontSize: 14,
+        },
+        components: {
+          Input: {
+            borderRadius: 6,
+            colorBgContainer: "#f8fafc",
+          },
+          Button: {
+            borderRadius: 6,
+          },
+          Modal: {
+            borderRadiusLG: 8,
+          },
+          Menu: {
+            itemActiveBg: "transparent",
+            itemHoverBg: "transparent",
+            itemSelectedBg: "transparent",
+            itemSelectedColor: "#7c3aed",
+            itemColor: "#64748b",
+          },
         },
       }}
     >
@@ -146,8 +255,7 @@ const App = () => {
       <Layout className="app-shell">
         <Header className="app-header">
           <div className="brand">
-            <span className="brand-kicker">Workflow</span>
-            <Typography.Title level={3}>YouFin</Typography.Title>
+            <Typography.Text className="brand-wordmark">YouFin</Typography.Text>
           </div>
           <Menu
             mode="horizontal"
@@ -179,9 +287,9 @@ const App = () => {
             <Route
               path="/input"
               element={
-                <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                  <Card className="glass-card" variant="borderless">
-                    <Space.Compact style={{ width: "100%" }}>
+                <section className="input-screen">
+                  <div className="fetch-section">
+                    <div className="fetch-bar">
                       <Input
                         size="large"
                         placeholder="Paste a YouTube video or playlist URL"
@@ -208,6 +316,8 @@ const App = () => {
                             }
 
                             setDraft(null);
+                            setUnsortedVideoIds(new Set());
+                            setIncludedVideoIds(new Set());
                             setIsReviewModalOpen(false);
                           }
 
@@ -218,11 +328,19 @@ const App = () => {
                             const metadata = await fetchMetadata(
                               sourceUrl.trim(),
                             );
-                            setDraft(
-                              createDraftFromMetadata(
-                                sourceUrl.trim(),
-                                metadata,
-                              ),
+                            const createdDraft = createDraftFromMetadata(
+                              sourceUrl.trim(),
+                              metadata,
+                            );
+                            setDraft(createdDraft);
+                            setUnsortedVideoIds(
+                              createdDraft.treatmentMode === "MOVIE"
+                                ? new Set()
+                                : new Set(
+                                  createdDraft.videos.map(
+                                    (video) => video.videoId,
+                                  ),
+                                ),
                             );
                             setIsReviewModalOpen(false);
                             setFetchStatus("DRAFT_LOADED");
@@ -248,49 +366,103 @@ const App = () => {
                       >
                         Fetch Metadata
                       </Button>
-                    </Space.Compact>
-                  </Card>
+                    </div>
+                    <FetchStatusBox
+                      status={fetchStatus}
+                      errorMessage={fetchError}
+                    />
+                  </div>
 
-                  <FetchStatusBox
-                    status={fetchStatus}
-                    errorMessage={fetchError}
-                  />
-
-                  {draft && (
-                    <>
-                      <MetadataEditor draft={draft} onChange={setDraft} />
-                      <Button
-                        size="large"
-                        type="primary"
-                        onClick={submitForReview}
-                      >
-                        Review Plan
-                      </Button>
-                    </>
-                  )}
+                  <div className="editor-region">
+                    {draft ? (
+                      <MetadataEditor
+                        draft={draft}
+                        unsortedVideoIds={unsortedVideoIds}
+                        onUnsortedVideoIdsChange={setUnsortedVideoIds}
+                        onChange={setDraft}
+                      />
+                    ) : (
+                      <div className="empty-main-state">
+                        <Typography.Text type="secondary">
+                          Paste a YouTube URL and fetch metadata to begin
+                          organizing.
+                        </Typography.Text>
+                      </div>
+                    )}
+                  </div>
 
                   <Modal
-                    title="Review Project Plan"
+                    title={null}
                     open={isReviewModalOpen && Boolean(draft)}
-                    width={1100}
-                    okText="Proceed"
-                    cancelText="Back to edits"
-                    okButtonProps={{ loading: isSubmitting }}
-                    onOk={() => {
-                      void handleSubmit();
-                    }}
+                    width={720}
+                    footer={null}
+                    centered
                     onCancel={() => setIsReviewModalOpen(false)}
                     className="review-modal"
                     destroyOnHidden
                   >
-                    {draft ? <ReviewScreen draft={draft} /> : null}
+                    {draft ? (
+                      <ReviewScreen
+                        draft={draft}
+                        unsortedVideoIds={unsortedVideoIds}
+                        includedVideoIds={includedVideoIds}
+                        onIncludedVideoIdsChange={setIncludedVideoIds}
+                        onBackToEdits={() => setIsReviewModalOpen(false)}
+                        onProceed={() => {
+                          void handleSubmit();
+                        }}
+                        isSubmitting={isSubmitting}
+                      />
+                    ) : null}
                   </Modal>
-                </Space>
+                </section>
               }
             />
-            <Route path="/jobs" element={<JobsHistoryScreen />} />
+            <Route
+              path="/jobs"
+              element={
+                <section className="jobs-screen">
+                  <JobsHistoryScreen />
+                </section>
+              }
+            />
           </Routes>
         </Content>
+
+        {isInputRoute && (
+          <Footer className="app-footer">
+            <Space size={8} className="footer-summary" wrap>
+              <Typography.Text type="secondary">Sorted:</Typography.Text>
+              <Tag bordered={false} color="green">
+                {sortedCount}
+              </Tag>
+              <Typography.Text type="secondary">Unsorted:</Typography.Text>
+              <Tag bordered={false} color="orange">
+                {unsortedCount}
+              </Tag>
+              <Typography.Text type="secondary">Skipped:</Typography.Text>
+              <Tag bordered={false} color="default">
+                {skippedCount}
+              </Tag>
+            </Space>
+
+            <Space>
+              <Button
+                onClick={handleSaveDraft}
+                disabled={!isInputRoute || !draft}
+              >
+                Save Draft
+              </Button>
+              <Button
+                type="primary"
+                disabled={!isInputRoute || !draft || sortedCount === 0}
+                onClick={submitForReview}
+              >
+                Review Plan
+              </Button>
+            </Space>
+          </Footer>
+        )}
       </Layout>
     </ConfigProvider>
   );

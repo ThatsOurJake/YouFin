@@ -57,8 +57,6 @@ const restoreProjectFromRecord = (
     return undefined;
   }
 
-  console.log(projectRecord, persistedVideosByProjectId);
-
   const restoredVideos = mergeProjectVideos(
     projectRecord,
     persistedVideosByProjectId,

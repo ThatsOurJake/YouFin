@@ -80,6 +80,9 @@ export const createDraftFromMetadata = (
   const seasonNumber =
     metadata.videos[0]?.autoSeasonNumber ?? DEFAULT_SEASON_NUMBER;
   const seasonNames = { [seasonNumber.toString()]: `Season ${seasonNumber}` };
+  const seasonFolderNames = {
+    [seasonNumber.toString()]: `Season ${seasonNumber.toString().padStart(2, "0")}`,
+  };
 
   return {
     sourceUrl,
@@ -94,6 +97,7 @@ export const createDraftFromMetadata = (
         seasonNumber,
         seasonName: `Season ${seasonNumber}`,
         seasonNames,
+        seasonFolderNames,
       }
       : undefined,
     videos: transformVideos(
@@ -155,6 +159,10 @@ export const remapDraftForTreatment = (
           currentDraft.seriesDetails?.seasonName ?? `Season ${seasonNumber}`,
         seasonNames: currentDraft.seriesDetails?.seasonNames ?? {
           [seasonNumber.toString()]: `Season ${seasonNumber}`,
+        },
+        seasonDescriptions: currentDraft.seriesDetails?.seasonDescriptions,
+        seasonFolderNames: currentDraft.seriesDetails?.seasonFolderNames ?? {
+          [seasonNumber.toString()]: `Season ${seasonNumber.toString().padStart(2, "0")}`,
         },
       }
       : undefined,

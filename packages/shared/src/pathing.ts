@@ -81,11 +81,11 @@ export const buildVideoArtifactPlan = (
       nfoRelativePath,
       ...(project.includeThumbnails
         ? {
-            thumbnailRelativePath: joinPosixPath(
-              folderRelativePath,
-              "cover.jpg",
-            ),
-          }
+          thumbnailRelativePath: joinPosixPath(
+            folderRelativePath,
+            "cover.jpg",
+          ),
+        }
         : {}),
     };
   }
@@ -94,7 +94,9 @@ export const buildVideoArtifactPlan = (
   const seasonNumber = video.episodeDetails.seasonNumber;
   const episodeNumber = video.episodeDetails.episodeNumber;
   const seriesFolderName = withYear(seriesTitle, project.seriesDetails?.year);
-  const seasonFolderName = `Season ${pad2(seasonNumber)}`;
+  const seasonFolderName =
+    project.seriesDetails?.seasonFolderNames?.[seasonNumber.toString()] ||
+    `Season ${pad2(seasonNumber)}`;
   const episodeCode = buildEpisodeCode(seasonNumber, episodeNumber);
   const episodeBaseName = `${seriesTitle} ${episodeCode}`;
   const folderRelativePath = joinPosixPath(seriesFolderName, seasonFolderName);
@@ -118,11 +120,11 @@ export const buildVideoArtifactPlan = (
     nfoRelativePath,
     ...(project.includeThumbnails
       ? {
-          thumbnailRelativePath: joinPosixPath(
-            folderRelativePath,
-            `${episodeBaseName}-thumb.jpg`,
-          ),
-        }
+        thumbnailRelativePath: joinPosixPath(
+          folderRelativePath,
+          `${episodeBaseName}-thumb.jpg`,
+        ),
+      }
       : {}),
   };
 };
@@ -142,9 +144,10 @@ export const buildSeasonNfoRelativePath = (
   seriesTitle: string,
   seasonNumber: number,
   seriesYear?: number,
+  seasonFolderName?: string,
 ) =>
   joinPosixPath(
     buildSeriesRootFolder(seriesTitle, seriesYear),
-    `Season ${pad2(seasonNumber)}`,
+    seasonFolderName || `Season ${pad2(seasonNumber)}`,
     "season.nfo",
   );

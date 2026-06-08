@@ -134,7 +134,7 @@ export const JobsHistoryScreen = () => {
   );
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} className="u-w-full">
       {messageContext}
       <Space>
         <Button
@@ -168,8 +168,7 @@ export const JobsHistoryScreen = () => {
         projects.map((project) => (
           <Card
             key={project.projectId}
-            className="glass-card"
-            variant="borderless"
+            variant="outlined"
             title={
               <Space>
                 <Typography.Text strong>{project.projectId}</Typography.Text>

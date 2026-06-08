@@ -73,6 +73,10 @@ export const seriesDetailsSchema = z.object({
   seasonNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
   seasonName: z.string().optional(),
   seasonNames: z.record(z.string().regex(/^\d+$/), z.string().min(1)).optional(),
+  seasonDescriptions: z.record(z.string().regex(/^\d+$/), z.string()).optional(),
+  seasonFolderNames: z
+    .record(z.string().regex(/^\d+$/), z.string().min(1))
+    .optional(),
 });
 
 export const movieDetailsSchema = z.object({
