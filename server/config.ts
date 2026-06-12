@@ -4,7 +4,11 @@ import { getAppDirectory } from "./utils/app-directory";
 
 const appDirectory = getAppDirectory();
 
-export const API_PORT = Number(process.env.API_PORT ?? 8787);
+// Port can be set via PORT or API_PORT env vars (PORT takes precedence)
+export const API_PORT = Number(process.env.PORT ?? process.env.API_PORT ?? 8787);
+
+// Serve client assets when running in production (set by Tauri app wrapper)
+export const SERVE_CLIENT_ASSETS = process.env.NODE_ENV === "production";
 
 export const JOBS_ROOT_DIRECTORY = path.join(appDirectory, "jobs");
 export const VIDEO_JOBS_DIRECTORY = path.join(JOBS_ROOT_DIRECTORY, "videos");

@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "@koa/cors";
 import Router from "@koa/router";
 import Koa from "koa";
@@ -12,7 +14,7 @@ import {
   metadataController,
   thumbnailProxyController,
 } from "./api/metadata-controller";
-import { API_PORT } from "./config";
+import { API_PORT, SERVE_CLIENT_ASSETS } from "./config";
 import { JobQueueManager } from "./services/JobQueueManager";
 import { getAppDirectory } from "./utils/app-directory";
 import { loggerBuilder } from "./utils/logger";
@@ -66,10 +68,45 @@ const createServer = async () => {
   );
   router.post("/download-folder", openDownloadFolderController);
 
+  // Health check endpoint for Tauri app startup verification
+  router.get("/health", (ctx) => {
+    ctx.body = { status: "ok" };
+  });
+
   app.use(cors());
   app.use(bodyParser({ jsonLimit: "2mb" }));
   app.use(router.routes());
   app.use(router.allowedMethods());
+
+  // Serve client assets in production (when running inside Tauri)
+  if (SERVE_CLIENT_ASSETS) {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const clientDistPath = path.join(__dirname, "../client/dist");
+
+    // Middleware to serve static files
+    app.use(async (ctx, next) => {
+      // Only handle non-API routes
+      if (!ctx.path.startsWith("/api")) {
+        const filePath = path.join(
+          clientDistPath,
+          ctx.path === "/" ? "index.html" : ctx.path,
+        );
+        try {
+          await ctx.sendfile(filePath);
+        } catch {
+          // File not found, serve index.html for SPA routing
+          try {
+            await ctx.sendfile(path.join(clientDistPath, "index.html"));
+          } catch {
+            ctx.status = 404;
+            ctx.body = { error: "Not found" };
+          }
+        }
+      } else {
+        await next();
+      }
+    });
+  }
 
   app.listen(API_PORT, () => {
     serverLogger.info({

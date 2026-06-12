@@ -10,3 +10,5 @@ packages/shared/dist
 # Runtime data
 data
 .DS_Store
+
+app-wrapper/target
