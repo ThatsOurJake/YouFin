@@ -24,6 +24,7 @@ interface RawYtDlpEntry {
 interface RawYtDlpPayload extends RawYtDlpEntry {
   _type?: string;
   entries?: RawYtDlpEntry[];
+  playlist_count?: number;
 }
 
 interface SpawnResult {
@@ -33,6 +34,7 @@ interface SpawnResult {
 }
 
 const YT_DLP_BINARY = "yt-dlp";
+const PLAYLIST_PAGE_SIZE = 100;
 
 const normalizeUploadDate = (uploadDate?: string) => {
   if (uploadDate?.length !== 8) {
@@ -49,9 +51,24 @@ const logger = loggerBuilder({
   location: "Ytdlp",
 });
 
-const runYtDlp = (url: string): Promise<SpawnResult> =>
+const runYtDlp = (
+  url: string,
+  options?: {
+    playlistRange?: {
+      start: number;
+      end: number;
+    };
+  },
+): Promise<SpawnResult> =>
   new Promise((resolve, reject) => {
-    const args = ["--dump-single-json", "--no-warnings", url];
+    const args = ["--dump-single-json", "--no-warnings"];
+
+    if (options?.playlistRange) {
+      const { start, end } = options.playlistRange;
+      args.push("--playlist-items", `${start}-${end}`);
+    }
+
+    args.push(url);
 
     logger.debug({
       message: `Running ytdlp with args: ${args}`,
@@ -134,6 +151,118 @@ const mapPayloadToMetadata = (payload: RawYtDlpPayload): MetadataResponse => {
   });
 };
 
+const parsePayload = (stdout: string): RawYtDlpPayload => {
+  try {
+    return JSON.parse(stdout) as RawYtDlpPayload;
+  } catch {
+    throw new Error("Failed to parse yt-dlp metadata response");
+  }
+};
+
+const fetchPlaylistEntriesWithPagination = async (
+  url: string,
+  initialPayload: RawYtDlpPayload,
+): Promise<RawYtDlpPayload> => {
+  const initialEntries = Array.isArray(initialPayload.entries)
+    ? initialPayload.entries
+    : [];
+  const reportedCount = Number(initialPayload.playlist_count);
+
+  logger.info({
+    message: `yt-dlp initial playlist entries: ${initialEntries.length}${Number.isFinite(reportedCount) ? `/${reportedCount}` : ""}`,
+  });
+
+  if (
+    !Number.isFinite(reportedCount) ||
+    reportedCount <= 0 ||
+    initialEntries.length >= reportedCount
+  ) {
+    return initialPayload;
+  }
+
+  const entriesById = new Map<string, RawYtDlpEntry>();
+
+  for (const entry of initialEntries) {
+    if (entry.id) {
+      entriesById.set(entry.id, entry);
+    }
+  }
+
+  for (
+    let start = initialEntries.length + 1;
+    start <= reportedCount;
+    start += PLAYLIST_PAGE_SIZE
+  ) {
+    const end = Math.min(start + PLAYLIST_PAGE_SIZE - 1, reportedCount);
+    const pageResult = await runYtDlp(url, {
+      playlistRange: {
+        start,
+        end,
+      },
+    });
+
+    if (pageResult.exitCode !== 0) {
+      throw new Error(
+        pageResult.stderr ||
+        `yt-dlp page fetch failed for ${start}-${end} with exit code ${pageResult.exitCode}`,
+      );
+    }
+
+    const pagePayload = parsePayload(pageResult.stdout);
+    let pageEntries = Array.isArray(pagePayload.entries) ? pagePayload.entries : [];
+
+    logger.info({
+      message: `yt-dlp playlist page ${start}-${end} returned ${pageEntries.length} entries`,
+    });
+
+    if (pageEntries.length === 0 && start > 1) {
+      logger.info({
+        message: `yt-dlp playlist page ${start}-${end} returned no entries, retrying with 1-${end} to force continuation`,
+      });
+
+      const fallbackResult = await runYtDlp(url, {
+        playlistRange: {
+          start: 1,
+          end,
+        },
+      });
+
+      if (fallbackResult.exitCode !== 0) {
+        throw new Error(
+          fallbackResult.stderr ||
+          `yt-dlp fallback page fetch failed for 1-${end} with exit code ${fallbackResult.exitCode}`,
+        );
+      }
+
+      const fallbackPayload = parsePayload(fallbackResult.stdout);
+      pageEntries = Array.isArray(fallbackPayload.entries)
+        ? fallbackPayload.entries
+        : [];
+
+      logger.info({
+        message: `yt-dlp playlist fallback page 1-${end} returned ${pageEntries.length} entries`,
+      });
+    }
+
+    for (const entry of pageEntries) {
+      if (entry.id && !entriesById.has(entry.id)) {
+        entriesById.set(entry.id, entry);
+      }
+    }
+  }
+
+  const mergedEntries = [...entriesById.values()];
+
+  logger.info({
+    message: `yt-dlp playlist total unique entries after pagination: ${mergedEntries.length}/${reportedCount}`,
+  });
+
+  return {
+    ...initialPayload,
+    entries: mergedEntries,
+  };
+};
+
 export const fetchMetadataFromYtDlp = async (
   url: string,
 ): Promise<MetadataResponse> => {
@@ -145,13 +274,17 @@ export const fetchMetadataFromYtDlp = async (
     );
   }
 
-  let parsedPayload: RawYtDlpPayload;
+  const parsedPayload = parsePayload(result.stdout);
 
-  try {
-    parsedPayload = JSON.parse(result.stdout) as RawYtDlpPayload;
-  } catch {
-    throw new Error("Failed to parse yt-dlp metadata response");
-  }
+  const payloadWithPagination = Array.isArray(parsedPayload.entries)
+    ? await fetchPlaylistEntriesWithPagination(url, parsedPayload)
+    : parsedPayload;
 
-  return mapPayloadToMetadata(parsedPayload);
+  const metadata = mapPayloadToMetadata(payloadWithPagination);
+
+  logger.info({
+    message: `Metadata extraction completed with ${metadata.videos.length} videos`,
+  });
+
+  return metadata;
 };

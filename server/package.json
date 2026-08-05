@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "NODE_ENV=development LOG_LEVEL=debug tsx watch index.ts",
+    "dev": "cross-env NODE_ENV=development LOG_LEVEL=debug tsx watch index.ts",
     "build": "tsc -p tsconfig.json && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -18,20 +18,21 @@
     "@koa/router": "^13.1.1",
     "@msgpack/msgpack": "^3.1.2",
     "@yt/shared": "workspace:*",
+    "appdata-path": "^1.0.0",
     "koa": "^3.1.1",
     "koa-bodyparser": "^4.4.1",
-    "uuid": "^13.0.0",
-    "appdata-path": "^1.0.0"
+    "uuid": "^13.0.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.4.16",
     "@types/koa": "^3.0.0",
     "@types/koa-bodyparser": "^4.3.12",
     "@types/koa__cors": "^5.0.0",
     "@types/koa__router": "^12.0.4",
     "@types/node": "^24.12.3",
+    "cross-env": "^10.1.0",
     "tsc-alias": "^1.8.17",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3",
-    "@biomejs/biome": "^2.4.16"
+    "typescript": "^5.9.3"
   }
 }
