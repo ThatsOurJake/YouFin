@@ -40,6 +40,24 @@ interface QueueItem {
   videoId: string;
 }
 
+export class RetryProjectNotFoundError extends Error {
+  constructor(projectId: string) {
+    super(`Project not found: ${projectId}`);
+  }
+}
+
+export class RetryVideoNotFoundError extends Error {
+  constructor(projectId: string, videoId: string) {
+    super(`Video not found in project: ${projectId}/${videoId}`);
+  }
+}
+
+export class RetryVideoInvalidStatusError extends Error {
+  constructor(videoId: string, status: VideoJob["status"]) {
+    super(`Only FAILED videos can be retried. ${videoId} is ${status}`);
+  }
+}
+
 const logger = loggerBuilder({
   location: "JobQueueManager",
 });
@@ -146,6 +164,42 @@ export class JobQueueManager {
     }
 
     return readErrorLog(videoId);
+  };
+
+  public retryFailedVideo = async (projectId: string, videoId: string) => {
+    const project = this.projects.get(projectId);
+
+    if (!project) {
+      throw new RetryProjectNotFoundError(projectId);
+    }
+
+    const video = project.videos.find((candidate) => candidate.videoId === videoId);
+
+    if (!video) {
+      throw new RetryVideoNotFoundError(projectId, videoId);
+    }
+
+    if (video.status !== "FAILED") {
+      throw new RetryVideoInvalidStatusError(videoId, video.status);
+    }
+
+    video.status = "QUEUED";
+    video.failureReason = undefined;
+    video.errorLogFile = undefined;
+    video.startedAt = undefined;
+    video.completedAt = undefined;
+    video.outputRelativePath = undefined;
+
+    project.status = toProjectStatus(project);
+    project.updatedAt = nowIso();
+
+    await persistVideoJob(video);
+    await persistProjectJob(project);
+
+    this.enqueueVideo(projectId, videoId);
+    await this.pumpQueue();
+
+    return video;
   };
 
   private persistUnexpectedWorkerErrorLog = async (

@@ -228,6 +228,17 @@ export const errorLogResponseSchema = z.object({
   content: z.string(),
 });
 
+export const retryVideoRouteParamsSchema = z.object({
+  projectId: z.string().min(1),
+  videoId: z.string().min(1),
+});
+
+export const retryVideoResponseSchema = z.object({
+  projectId: z.string().min(1),
+  videoId: z.string().min(1),
+  status: jobStatusSchema,
+});
+
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export type ProjectStatus = z.infer<typeof projectStatusSchema>;
 export type SourceKind = z.infer<typeof sourceKindSchema>;
@@ -253,3 +264,5 @@ export type MovieVideoJob = z.infer<typeof movieVideoJobSchema>;
 export type EpisodeVideoJob = z.infer<typeof episodeVideoJobSchema>;
 export type VideoJob = z.infer<typeof videoJobSchema>;
 export type ProjectJob = z.infer<typeof projectJobSchema>;
+export type RetryVideoRouteParams = z.infer<typeof retryVideoRouteParamsSchema>;
+export type RetryVideoResponse = z.infer<typeof retryVideoResponseSchema>;

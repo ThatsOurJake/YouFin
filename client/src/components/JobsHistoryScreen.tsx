@@ -17,6 +17,7 @@ import {
   fetchErrorLog,
   fetchProjects,
   openDownloadFolder,
+  retryFailedVideo,
 } from "../api/api-client";
 
 const POLL_INTERVAL_MS = 3000;
@@ -39,10 +40,17 @@ const videoStatusColorMap: Record<VideoJob["status"], string> = {
 export const JobsHistoryScreen = () => {
   const [projects, setProjects] = useState<ProjectJob[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [errorLogModalText, setErrorLogModalText] = useState<
     string | undefined
   >();
   const [isErrorLogModalOpen, setIsErrorLogModalOpen] = useState(false);
+  const [activeErrorLogVideo, setActiveErrorLogVideo] = useState<{
+    projectId: string;
+    videoId: string;
+    status: VideoJob["status"];
+    title: string;
+  } | null>(null);
   const [messageApi, messageContext] = message.useMessage();
 
   const loadProjects = useCallback(async () => {
@@ -117,6 +125,12 @@ export const JobsHistoryScreen = () => {
                     firstProject.projectId,
                     video.videoId,
                   );
+                  setActiveErrorLogVideo({
+                    projectId: firstProject.projectId,
+                    videoId: video.videoId,
+                    status: video.status,
+                    title: video.originalTitle,
+                  });
                   setErrorLogModalText(errorLog);
                   setIsErrorLogModalOpen(true);
                 } catch {
@@ -198,9 +212,66 @@ export const JobsHistoryScreen = () => {
       <Modal
         title="Worker Error Log"
         open={isErrorLogModalOpen}
-        footer={null}
+        footer={
+          [
+            <Button
+              key="close"
+              onClick={() => {
+                if (isRetrying) {
+                  return;
+                }
+
+                setIsErrorLogModalOpen(false);
+                setActiveErrorLogVideo(null);
+              }}
+            >
+              Close
+            </Button>,
+            ...(activeErrorLogVideo?.status === "FAILED"
+              ? [
+                <Button
+                  key="retry"
+                  type="primary"
+                  loading={isRetrying}
+                  onClick={async () => {
+                    if (!activeErrorLogVideo) {
+                      return;
+                    }
+
+                    try {
+                      setIsRetrying(true);
+                      await retryFailedVideo(
+                        activeErrorLogVideo.projectId,
+                        activeErrorLogVideo.videoId,
+                      );
+                      messageApi.success(
+                        `Retry queued for ${activeErrorLogVideo.title}`,
+                      );
+                      setIsErrorLogModalOpen(false);
+                      setActiveErrorLogVideo(null);
+                      await loadProjects();
+                    } catch {
+                      messageApi.error("Failed to retry this video");
+                    } finally {
+                      setIsRetrying(false);
+                    }
+                  }}
+                >
+                  Retry Download
+                </Button>,
+              ]
+              : []),
+          ]
+        }
         width={900}
-        onCancel={() => setIsErrorLogModalOpen(false)}
+        onCancel={() => {
+          if (isRetrying) {
+            return;
+          }
+
+          setIsErrorLogModalOpen(false);
+          setActiveErrorLogVideo(null);
+        }}
       >
         <pre className="nfo-preview">{errorLogModalText}</pre>
       </Modal>

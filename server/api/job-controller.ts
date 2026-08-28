@@ -5,11 +5,18 @@ import {
   errorLogResponseSchema,
   projectSubmissionSchema,
   projectsResponseSchema,
+  retryVideoResponseSchema,
+  retryVideoRouteParamsSchema,
   submitProjectResponseSchema,
 } from "@yt/shared";
 import type { Context } from "koa";
 import { DEFAULT_DOWNLOAD_ROOT_DIRECTORY } from "../config";
-import type { JobQueueManager } from "../services/JobQueueManager";
+import {
+  type JobQueueManager,
+  RetryProjectNotFoundError,
+  RetryVideoInvalidStatusError,
+  RetryVideoNotFoundError,
+} from "../services/JobQueueManager";
 import { loggerBuilder } from "../utils/logger";
 
 const logger = loggerBuilder({
@@ -148,6 +155,66 @@ export const createErrorLogController =
     ctx.body = errorLogResponseSchema.parse({
       content: errorContent,
     });
+  };
+
+export const createRetryFailedVideoController =
+  (queueManager: JobQueueManager) => async (ctx: Context) => {
+    const parsedParams = retryVideoRouteParamsSchema.safeParse(ctx.params);
+
+    if (!parsedParams.success) {
+      ctx.status = 400;
+      ctx.body = {
+        error: "Invalid route parameters",
+        details: parsedParams.error.flatten(),
+      };
+      return;
+    }
+
+    try {
+      const video = await queueManager.retryFailedVideo(
+        parsedParams.data.projectId,
+        parsedParams.data.videoId,
+      );
+
+      ctx.status = 202;
+      ctx.body = retryVideoResponseSchema.parse({
+        projectId: video.projectId,
+        videoId: video.videoId,
+        status: video.status,
+      });
+    } catch (error) {
+      if (
+        error instanceof RetryProjectNotFoundError ||
+        error instanceof RetryVideoNotFoundError
+      ) {
+        ctx.status = 404;
+        ctx.body = {
+          error: error.message,
+        };
+        return;
+      }
+
+      if (error instanceof RetryVideoInvalidStatusError) {
+        ctx.status = 400;
+        ctx.body = {
+          error: error.message,
+        };
+        return;
+      }
+
+      const errorMsg = error instanceof Error ? error.message : "Unknown retry error";
+
+      logger.error({
+        message: errorMsg,
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      ctx.status = 500;
+      ctx.body = {
+        error: "Failed to retry video",
+        details: errorMsg,
+      };
+    }
   };
 
 export const openDownloadFolderController = async (ctx: Context) => {

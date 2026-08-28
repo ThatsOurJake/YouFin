@@ -5,6 +5,8 @@ import {
   type ProjectJob,
   type ProjectSubmission,
   projectsResponseSchema,
+  type RetryVideoResponse,
+  retryVideoResponseSchema,
   submitProjectResponseSchema,
 } from "@yt/shared";
 
@@ -67,6 +69,20 @@ export const fetchErrorLog = async (projectId: string, videoId: string) => {
   );
   const body = await parseJsonResponse(response, errorLogResponseSchema.parse);
   return body.content;
+};
+
+export const retryFailedVideo = async (
+  projectId: string,
+  videoId: string,
+): Promise<RetryVideoResponse> => {
+  const response = await fetch(
+    `${API_PREFIX}/projects/${projectId}/videos/${videoId}/retry`,
+    {
+      method: "POST",
+    },
+  );
+
+  return parseJsonResponse(response, retryVideoResponseSchema.parse);
 };
 
 export const openDownloadFolder = async () => {

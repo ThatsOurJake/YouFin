@@ -7,6 +7,7 @@ import bodyParser from "koa-bodyparser";
 import {
   createErrorLogController,
   createListProjectsController,
+  createRetryFailedVideoController,
   createSubmitProjectController,
   openDownloadFolderController,
 } from "./api/job-controller";
@@ -65,6 +66,10 @@ const createServer = async () => {
   router.get(
     "/projects/:projectId/errors/:videoId",
     createErrorLogController(queueManager),
+  );
+  router.post(
+    "/projects/:projectId/videos/:videoId/retry",
+    createRetryFailedVideoController(queueManager),
   );
   router.post("/download-folder", openDownloadFolderController);
 

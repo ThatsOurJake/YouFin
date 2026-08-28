@@ -8,6 +8,7 @@ import {
   Image,
   Input,
   InputNumber,
+  message,
   Select,
   Space,
   Tag,
@@ -17,11 +18,14 @@ import { useEffect, useMemo, useState } from "react";
 import { getThumbnailProxyUrl } from "../../api/api-client";
 import { remapDraftForTreatment, syncSeriesTitleAcrossEpisodes } from "../../utils/draft-builder";
 import {
+  applySeasonMassRename,
   type BaseMetadataEditorProps,
   renumberSeasonEpisodes,
+  type SeasonMassRenameOptions,
   treatmentOptions,
   updateVideoInDraft,
 } from "./shared";
+import { SeasonMassRenameModal } from "./SeasonMassRenameModal";
 
 const { Text } = Typography;
 
@@ -35,6 +39,8 @@ export const SeriesMetadataEditor = ({
   const [selectedUnsortedIds, setSelectedUnsortedIds] = useState<Set<string>>(new Set());
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string | null>(null);
   const [editedEpisodeIds, setEditedEpisodeIds] = useState<Set<string>>(new Set());
+  const [isSeasonMassRenameOpen, setIsSeasonMassRenameOpen] = useState(false);
+  const [messageApi, messageContext] = message.useMessage();
 
   const assignedEpisodeVideos = useMemo(
     () =>
@@ -313,426 +319,469 @@ export const SeriesMetadataEditor = ({
     setEditedEpisodeIds((current) => new Set(current).add(selectedEpisode.videoId));
   };
 
+  const handleApplySeasonRename = (options: SeasonMassRenameOptions) => {
+    const nextDraft = applySeasonMassRename(draft, options);
+
+    if (nextDraft === draft) {
+      messageApi.warning("No valid changes to apply");
+      return;
+    }
+
+    onChange(nextDraft);
+    setEditedEpisodeIds((current) => {
+      const nextEdited = new Set(current);
+
+      for (const videoId of options.selectedEpisodeIds) {
+        nextEdited.add(videoId);
+      }
+
+      return nextEdited;
+    });
+    setIsSeasonMassRenameOpen(false);
+    messageApi.success("Season rename applied");
+  };
+
   return (
-    <div className="editor-columns-layout">
-      <section className="season-column">
-        <div className="season-column-top">
-          <Text className="ui-label">Series title</Text>
-          <Input
-            value={draft.seriesDetails?.title}
-            onChange={(event) => {
-              onChange(syncSeriesTitleAcrossEpisodes(draft, event.target.value));
-            }}
-          />
-
-          <Text className="ui-label u-mt-md">Series year</Text>
-          <InputNumber
-            min={1900}
-            max={3000}
-            className="u-w-full"
-            value={draft.seriesDetails?.year}
-            onChange={(value) => {
-              if (!draft.seriesDetails) {
-                return;
-              }
-
-              onChange({
-                ...draft,
-                seriesDetails: {
-                  ...draft.seriesDetails,
-                  year: value ?? undefined,
-                },
-              });
-            }}
-          />
-
-          <div className="u-mt-md">
-            <Checkbox
-              checked={draft.includeThumbnails}
+    <>
+      {messageContext}
+      <div className="editor-columns-layout">
+        <section className="season-column">
+          <div className="season-column-top">
+            <Text className="ui-label">Series title</Text>
+            <Input
+              value={draft.seriesDetails?.title}
               onChange={(event) => {
+                onChange(syncSeriesTitleAcrossEpisodes(draft, event.target.value));
+              }}
+            />
+
+            <Text className="ui-label u-mt-md">Series year</Text>
+            <InputNumber
+              min={1900}
+              max={3000}
+              className="u-w-full"
+              value={draft.seriesDetails?.year}
+              onChange={(value) => {
+                if (!draft.seriesDetails) {
+                  return;
+                }
+
                 onChange({
                   ...draft,
-                  includeThumbnails: event.target.checked,
+                  seriesDetails: {
+                    ...draft.seriesDetails,
+                    year: value ?? undefined,
+                  },
                 });
               }}
-            >
-              Download thumbnails
-            </Checkbox>
+            />
+
+            <div className="u-mt-md">
+              <Checkbox
+                checked={draft.includeThumbnails}
+                onChange={(event) => {
+                  onChange({
+                    ...draft,
+                    includeThumbnails: event.target.checked,
+                  });
+                }}
+              >
+                Download thumbnails
+              </Checkbox>
+            </div>
+
+            <Text className="ui-label u-mt-md">Treatment mode</Text>
+            <Select
+              value={draft.treatmentMode}
+              options={treatmentOptions(draft.sourceKind)}
+              onChange={(nextTreatment) => {
+                const nextDraft = remapDraftForTreatment(draft, nextTreatment);
+                onChange(nextDraft);
+                onUnsortedVideoIdsChange(
+                  nextDraft.treatmentMode === "MOVIE"
+                    ? new Set()
+                    : new Set(nextDraft.videos.map((video) => video.videoId)),
+                );
+              }}
+              className="u-w-full"
+            />
           </div>
 
-          <Text className="ui-label u-mt-md">Treatment mode</Text>
-          <Select
-            value={draft.treatmentMode}
-            options={treatmentOptions(draft.sourceKind)}
-            onChange={(nextTreatment) => {
-              const nextDraft = remapDraftForTreatment(draft, nextTreatment);
-              onChange(nextDraft);
-              onUnsortedVideoIdsChange(
-                nextDraft.treatmentMode === "MOVIE"
-                  ? new Set()
-                  : new Set(nextDraft.videos.map((video) => video.videoId)),
-              );
-            }}
-            className="u-w-full"
-          />
-        </div>
+          <div className="season-list-wrap">
+            <button
+              type="button"
+              className={activeSeasonKey === "UNSORTED" ? "season-row active" : "season-row"}
+              onClick={() => {
+                setActiveSeasonKey("UNSORTED");
+                setSelectedEpisodeId(null);
+              }}
+            >
+              <span className="dot warning" />
+              <span>Unsorted</span>
+              <span className="count">{unsortedVideos.length}</span>
+            </button>
 
-        <div className="season-list-wrap">
-          <button
-            type="button"
-            className={activeSeasonKey === "UNSORTED" ? "season-row active" : "season-row"}
-            onClick={() => {
-              setActiveSeasonKey("UNSORTED");
-              setSelectedEpisodeId(null);
-            }}
-          >
-            <span className="dot warning" />
-            <span>Unsorted</span>
-            <span className="count">{unsortedVideos.length}</span>
-          </button>
+            {seasonNumbers.map((seasonNumber) => {
+              const label =
+                draft.seriesDetails?.seasonNames?.[seasonNumber.toString()] ??
+                `Season ${seasonNumber}`;
 
-          {seasonNumbers.map((seasonNumber) => {
-            const label =
-              draft.seriesDetails?.seasonNames?.[seasonNumber.toString()] ??
-              `Season ${seasonNumber}`;
-
-            return (
-              <button
-                type="button"
-                key={seasonNumber}
-                className={
-                  activeSeasonKey === seasonNumber.toString() ? "season-row active" : "season-row"
-                }
-                onClick={() => {
-                  setActiveSeasonKey(seasonNumber.toString());
-                  setSelectedUnsortedIds(new Set());
-                }}
-              >
-                <span className="dot accent" />
-                <span>{label}</span>
-                <span className="count">{seasonCountByNumber.get(seasonNumber) ?? 0}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <Button type="dashed" block onClick={addNewSeason}>
-          Add new season
-        </Button>
-      </section>
-
-      <section className="episodes-column">
-        {activeSeasonKey === "UNSORTED" ? (
-          <>
-            <div className="column-header">
-              <div>
-                <Text className="ui-label">Unsorted videos</Text>
-                <Text type="secondary" className="u-block u-text-11">
-                  Select videos and assign them to a season
-                </Text>
-              </div>
-
-              <Button
-                size="small"
-                onClick={() => {
-                  if (selectedUnsortedIds.size === unsortedVideos.length) {
-                    setSelectedUnsortedIds(new Set());
-                    return;
-                  }
-
-                  setSelectedUnsortedIds(new Set(unsortedVideos.map((video) => video.videoId)));
-                }}
-              >
-                Select all
-              </Button>
-            </div>
-
-            {selectedUnsortedIds.size > 0 && (
-              <div className="unsorted-action-bar">
-                <Text strong className="u-mr-sm">
-                  {selectedUnsortedIds.size} selected
-                </Text>
-                <Space size={6} wrap>
-                  {seasonNumbers.map((seasonNumber) => (
-                    <Button
-                      key={seasonNumber}
-                      size="small"
-                      onClick={() => assignSelectedUnsorted(seasonNumber)}
-                    >
-                      {`Move to S${seasonNumber}`}
-                    </Button>
-                  ))}
-                  <Button size="small" type="primary" onClick={assignSelectedToNewSeason}>
-                    Move to new season
-                  </Button>
-                </Space>
-              </div>
-            )}
-
-            <div className="unsorted-list">
-              {unsortedVideos.map((video) => (
-                <div
-                  key={video.videoId}
-                  className={
-                    selectedUnsortedIds.has(video.videoId)
-                      ? "unsorted-card selected"
-                      : "unsorted-card"
-                  }
-                >
-                  <Checkbox
-                    checked={selectedUnsortedIds.has(video.videoId)}
-                    onChange={(event) => {
-                      const nextSelected = new Set(selectedUnsortedIds);
-
-                      if (event.target.checked) {
-                        nextSelected.add(video.videoId);
-                      } else {
-                        nextSelected.delete(video.videoId);
-                      }
-
-                      setSelectedUnsortedIds(nextSelected);
-                    }}
-                  />
-                  {video.thumbnailUrl ? (
-                    <Image
-                      src={getThumbnailProxyUrl(video.thumbnailUrl)}
-                      alt={video.originalTitle}
-                      width={96}
-                      height={54}
-                      className="u-img-cover-r6"
-                      preview={false}
-                    />
-                  ) : (
-                    <div className="thumb-placeholder" />
-                  )}
-                  <div className="unsorted-copy">
-                    <Text>{video.originalTitle}</Text>
-                    <Text type="secondary" className="u-text-11">
-                      {video.uploadedAt ?? "Unknown date"}
-                    </Text>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="column-header season-header-block">
-              <Text className="ui-label">{activeSeasonTitle}</Text>
-              {activeSeasonNumber && (
-                <Button danger size="small" onClick={() => removeSeason(activeSeasonNumber)}>
-                  Remove season
-                </Button>
-              )}
-            </div>
-            {activeSeasonNumber && draft.seriesDetails && (
-              <div className="season-settings-panel">
-                <Text className="ui-label">Season label</Text>
-                <Input
-                  value={
-                    draft.seriesDetails.seasonNames?.[activeSeasonNumber.toString()] ??
-                    `Season ${activeSeasonNumber}`
-                  }
-                  onChange={(event) => {
-                    setSeasonLabel(activeSeasonNumber, event.target.value);
-                  }}
-                />
-
-                <Text className="ui-label u-mt-md">NFO folder name</Text>
-                <Input
-                  value={
-                    draft.seriesDetails.seasonFolderNames?.[activeSeasonNumber.toString()] ??
-                    `Season ${activeSeasonNumber.toString().padStart(2, "0")}`
-                  }
-                  onChange={(event) => {
-                    setSeasonFolderName(activeSeasonNumber, event.target.value);
-                  }}
-                />
-
-                <Text className="ui-label u-mt-md">
-                  Season description
-                </Text>
-                <Input.TextArea
-                  rows={3}
-                  value={
-                    draft.seriesDetails.seasonDescriptions?.[
-                    activeSeasonNumber.toString()
-                    ] ?? ""
-                  }
-                  onChange={(event) => {
-                    setSeasonDescription(activeSeasonNumber, event.target.value);
-                  }}
-                />
-              </div>
-            )}
-
-            <div className="season-list-episodes">
-              {seasonEpisodes.map((video) => (
+              return (
                 <button
                   type="button"
-                  key={video.videoId}
+                  key={seasonNumber}
                   className={
-                    selectedEpisodeId === video.videoId ? "episode-row selected" : "episode-row"
+                    activeSeasonKey === seasonNumber.toString() ? "season-row active" : "season-row"
                   }
-                  onClick={() => setSelectedEpisodeId(video.videoId)}
+                  onClick={() => {
+                    setActiveSeasonKey(seasonNumber.toString());
+                    setSelectedUnsortedIds(new Set());
+                  }}
                 >
-                  <span className="episode-number">
-                    {`E${video.episodeDetails.episodeNumber.toString().padStart(2, "0")}`}
-                  </span>
-                  {video.thumbnailUrl ? (
-                    <Image
-                      src={getThumbnailProxyUrl(video.thumbnailUrl)}
-                      alt={video.originalTitle}
-                      width={80}
-                      height={45}
-                      className="u-img-cover-r6"
-                      preview={false}
-                    />
-                  ) : (
-                    <div className="thumb-placeholder small" />
-                  )}
-                  <span className="episode-title">{video.episodeDetails.episodeTitle}</span>
-                  {editedEpisodeIds.has(video.videoId) && (
-                    <Tag color="success" bordered={false}>
-                      Edited
-                    </Tag>
-                  )}
+                  <span className="dot accent" />
+                  <span>{label}</span>
+                  <span className="count">{seasonCountByNumber.get(seasonNumber) ?? 0}</span>
                 </button>
-              ))}
-            </div>
-
-            <Button type="dashed" block onClick={() => setActiveSeasonKey("UNSORTED")}>
-              Move more videos into this season
-            </Button>
-          </>
-        )}
-      </section>
-
-      <section className="detail-column">
-        {!selectedEpisode ? (
-          <div className="detail-empty-state">
-            <Empty description="Select an episode to edit details" />
+              );
+            })}
           </div>
-        ) : (
-          <div className="detail-editor-body">
-            <Flex justify="space-between" align="center" className="detail-header-row">
-              <Text className="ui-label">
-                {`S${selectedEpisode.episodeDetails.seasonNumber} E${selectedEpisode.episodeDetails.episodeNumber}`}
-              </Text>
-              <Button
-                size="small"
-                danger
-                type="text"
-                onClick={() => {
-                  const nextUnsorted = new Set(unsortedVideoIds);
-                  nextUnsorted.add(selectedEpisode.videoId);
-                  onUnsortedVideoIdsChange(nextUnsorted);
-                  setSelectedEpisodeId(null);
-                  onChange(
-                    renumberSeasonEpisodes(
-                      draft,
-                      selectedEpisode.episodeDetails.seasonNumber,
-                      nextUnsorted,
-                    ),
-                  );
-                }}
-              >
-                Move to Unsorted
+
+          <Button type="dashed" block onClick={addNewSeason}>
+            Add new season
+          </Button>
+        </section>
+
+        <section className="episodes-column">
+          {activeSeasonKey === "UNSORTED" ? (
+            <>
+              <div className="column-header">
+                <div>
+                  <Text className="ui-label">Unsorted videos</Text>
+                  <Text type="secondary" className="u-block u-text-11">
+                    Select videos and assign them to a season
+                  </Text>
+                </div>
+
+                <Button
+                  size="small"
+                  onClick={() => {
+                    if (selectedUnsortedIds.size === unsortedVideos.length) {
+                      setSelectedUnsortedIds(new Set());
+                      return;
+                    }
+
+                    setSelectedUnsortedIds(new Set(unsortedVideos.map((video) => video.videoId)));
+                  }}
+                >
+                  Select all
+                </Button>
+              </div>
+
+              {selectedUnsortedIds.size > 0 && (
+                <div className="unsorted-action-bar">
+                  <Text strong className="u-mr-sm">
+                    {selectedUnsortedIds.size} selected
+                  </Text>
+                  <Space size={6} wrap>
+                    {seasonNumbers.map((seasonNumber) => (
+                      <Button
+                        key={seasonNumber}
+                        size="small"
+                        onClick={() => assignSelectedUnsorted(seasonNumber)}
+                      >
+                        {`Move to S${seasonNumber}`}
+                      </Button>
+                    ))}
+                    <Button size="small" type="primary" onClick={assignSelectedToNewSeason}>
+                      Move to new season
+                    </Button>
+                  </Space>
+                </div>
+              )}
+
+              <div className="unsorted-list">
+                {unsortedVideos.map((video) => (
+                  <div
+                    key={video.videoId}
+                    className={
+                      selectedUnsortedIds.has(video.videoId)
+                        ? "unsorted-card selected"
+                        : "unsorted-card"
+                    }
+                  >
+                    <Checkbox
+                      checked={selectedUnsortedIds.has(video.videoId)}
+                      onChange={(event) => {
+                        const nextSelected = new Set(selectedUnsortedIds);
+
+                        if (event.target.checked) {
+                          nextSelected.add(video.videoId);
+                        } else {
+                          nextSelected.delete(video.videoId);
+                        }
+
+                        setSelectedUnsortedIds(nextSelected);
+                      }}
+                    />
+                    {video.thumbnailUrl ? (
+                      <Image
+                        src={getThumbnailProxyUrl(video.thumbnailUrl)}
+                        alt={video.originalTitle}
+                        width={96}
+                        height={54}
+                        className="u-img-cover-r6"
+                        preview={false}
+                      />
+                    ) : (
+                      <div className="thumb-placeholder" />
+                    )}
+                    <div className="unsorted-copy">
+                      <Text>{video.originalTitle}</Text>
+                      <Text type="secondary" className="u-text-11">
+                        {video.uploadedAt ?? "Unknown date"}
+                      </Text>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="column-header season-header-block">
+                <Text className="ui-label">{activeSeasonTitle}</Text>
+                {activeSeasonNumber && (
+                  <Button danger size="small" onClick={() => removeSeason(activeSeasonNumber)}>
+                    Remove season
+                  </Button>
+                )}
+              </div>
+              {activeSeasonNumber && draft.seriesDetails && (
+                <div className="season-settings-panel">
+                  <Text className="ui-label">Season label</Text>
+                  <Input
+                    value={
+                      draft.seriesDetails.seasonNames?.[activeSeasonNumber.toString()] ??
+                      `Season ${activeSeasonNumber}`
+                    }
+                    onChange={(event) => {
+                      setSeasonLabel(activeSeasonNumber, event.target.value);
+                    }}
+                  />
+
+                  <Text className="ui-label u-mt-md">NFO folder name</Text>
+                  <Input
+                    value={
+                      draft.seriesDetails.seasonFolderNames?.[activeSeasonNumber.toString()] ??
+                      `Season ${activeSeasonNumber.toString().padStart(2, "0")}`
+                    }
+                    onChange={(event) => {
+                      setSeasonFolderName(activeSeasonNumber, event.target.value);
+                    }}
+                  />
+
+                  <Text className="ui-label u-mt-md">
+                    Season description
+                  </Text>
+                  <Input.TextArea
+                    rows={3}
+                    value={
+                      draft.seriesDetails.seasonDescriptions?.[
+                      activeSeasonNumber.toString()
+                      ] ?? ""
+                    }
+                    onChange={(event) => {
+                      setSeasonDescription(activeSeasonNumber, event.target.value);
+                    }}
+                  />
+
+                  <Button
+                    className="season-mass-rename-button"
+                    onClick={() => setIsSeasonMassRenameOpen(true)}
+                  >
+                    Mass rename episode fields
+                  </Button>
+                </div>
+              )}
+
+              <div className="season-list-episodes">
+                {seasonEpisodes.map((video) => (
+                  <button
+                    type="button"
+                    key={video.videoId}
+                    className={
+                      selectedEpisodeId === video.videoId ? "episode-row selected" : "episode-row"
+                    }
+                    onClick={() => setSelectedEpisodeId(video.videoId)}
+                  >
+                    <span className="episode-number">
+                      {`E${video.episodeDetails.episodeNumber.toString().padStart(2, "0")}`}
+                    </span>
+                    {video.thumbnailUrl ? (
+                      <Image
+                        src={getThumbnailProxyUrl(video.thumbnailUrl)}
+                        alt={video.originalTitle}
+                        width={80}
+                        height={45}
+                        className="u-img-cover-r6"
+                        preview={false}
+                      />
+                    ) : (
+                      <div className="thumb-placeholder small" />
+                    )}
+                    <span className="episode-title">{video.episodeDetails.episodeTitle}</span>
+                    {editedEpisodeIds.has(video.videoId) && (
+                      <Tag color="success" bordered={false}>
+                        Edited
+                      </Tag>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              <Button type="dashed" block onClick={() => setActiveSeasonKey("UNSORTED")}>
+                Move more videos into this season
               </Button>
-            </Flex>
+            </>
+          )}
+        </section>
 
-            <Text className="ui-label">Episode title</Text>
-            <Input
-              value={selectedEpisode.episodeDetails.episodeTitle}
-              onChange={(event) => {
-                updateEpisodeField((video) => ({
-                  ...video,
-                  episodeDetails: {
-                    ...video.episodeDetails,
-                    episodeTitle: event.target.value,
-                  },
-                }));
-              }}
-            />
-
-            <div className="detail-grid-two">
-              <div>
-                <Text className="ui-label">Season number</Text>
-                <InputNumber
-                  min={1}
-                  className="u-w-full"
-                  value={selectedEpisode.episodeDetails.seasonNumber}
-                  onChange={(value) => {
-                    updateEpisodeField((video) => ({
-                      ...video,
-                      episodeDetails: {
-                        ...video.episodeDetails,
-                        seasonNumber: value ?? 1,
-                      },
-                    }));
-                  }}
-                />
-              </div>
-
-              <div>
-                <Text className="ui-label">Episode number</Text>
-                <InputNumber
-                  min={1}
-                  className="u-w-full"
-                  value={selectedEpisode.episodeDetails.episodeNumber}
-                  onChange={(value) => {
-                    updateEpisodeField((video) => ({
-                      ...video,
-                      episodeDetails: {
-                        ...video.episodeDetails,
-                        episodeNumber: value ?? 1,
-                      },
-                    }));
-                  }}
-                />
-              </div>
+        <section className="detail-column">
+          {!selectedEpisode ? (
+            <div className="detail-empty-state">
+              <Empty description="Select an episode to edit details" />
             </div>
+          ) : (
+            <div className="detail-editor-body">
+              <Flex justify="space-between" align="center" className="detail-header-row">
+                <Text className="ui-label">
+                  {`S${selectedEpisode.episodeDetails.seasonNumber} E${selectedEpisode.episodeDetails.episodeNumber}`}
+                </Text>
+                <Button
+                  size="small"
+                  danger
+                  type="text"
+                  onClick={() => {
+                    const nextUnsorted = new Set(unsortedVideoIds);
+                    nextUnsorted.add(selectedEpisode.videoId);
+                    onUnsortedVideoIdsChange(nextUnsorted);
+                    setSelectedEpisodeId(null);
+                    onChange(
+                      renumberSeasonEpisodes(
+                        draft,
+                        selectedEpisode.episodeDetails.seasonNumber,
+                        nextUnsorted,
+                      ),
+                    );
+                  }}
+                >
+                  Move to Unsorted
+                </Button>
+              </Flex>
 
-            <Text className="ui-label">Description</Text>
-            <Input.TextArea
-              rows={6}
-              value={selectedEpisode.description}
-              onChange={(event) => {
-                updateEpisodeField((video) => ({
-                  ...video,
-                  description: event.target.value,
-                }));
-              }}
-            />
-
-            <Divider />
-
-            <Text className="ui-label">Output filename preview</Text>
-            <div className="preview-filename-wrap">
-              <span className="code-chip">
-                {buildVideoArtifactPlan(draft, selectedEpisode).mediaPreviewRelativePath}
-              </span>
-              <span className="code-chip">
-                {buildVideoArtifactPlan(draft, selectedEpisode).nfoRelativePath}
-              </span>
-            </div>
-
-            <Text className="ui-label">Thumbnail preview</Text>
-            {selectedEpisode.thumbnailUrl ? (
-              <Image
-                src={getThumbnailProxyUrl(selectedEpisode.thumbnailUrl)}
-                alt={selectedEpisode.originalTitle}
-                width={240}
-                height={135}
-                className="u-img-cover-r8"
-                preview={false}
+              <Text className="ui-label">Episode title</Text>
+              <Input
+                value={selectedEpisode.episodeDetails.episodeTitle}
+                onChange={(event) => {
+                  updateEpisodeField((video) => ({
+                    ...video,
+                    episodeDetails: {
+                      ...video.episodeDetails,
+                      episodeTitle: event.target.value,
+                    },
+                  }));
+                }}
               />
-            ) : (
-              <Text type="secondary">No thumbnail available</Text>
-            )}
-          </div>
-        )}
-      </section>
-    </div>
+
+              <div className="detail-grid-two">
+                <div>
+                  <Text className="ui-label">Season number</Text>
+                  <InputNumber
+                    min={1}
+                    className="u-w-full"
+                    value={selectedEpisode.episodeDetails.seasonNumber}
+                    onChange={(value) => {
+                      updateEpisodeField((video) => ({
+                        ...video,
+                        episodeDetails: {
+                          ...video.episodeDetails,
+                          seasonNumber: value ?? 1,
+                        },
+                      }));
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <Text className="ui-label">Episode number</Text>
+                  <InputNumber
+                    min={1}
+                    className="u-w-full"
+                    value={selectedEpisode.episodeDetails.episodeNumber}
+                    onChange={(value) => {
+                      updateEpisodeField((video) => ({
+                        ...video,
+                        episodeDetails: {
+                          ...video.episodeDetails,
+                          episodeNumber: value ?? 1,
+                        },
+                      }));
+                    }}
+                  />
+                </div>
+              </div>
+
+              <Text className="ui-label">Description</Text>
+              <Input.TextArea
+                rows={6}
+                value={selectedEpisode.description}
+                onChange={(event) => {
+                  updateEpisodeField((video) => ({
+                    ...video,
+                    description: event.target.value,
+                  }));
+                }}
+              />
+
+              <Divider />
+
+              <Text className="ui-label">Output filename preview</Text>
+              <div className="preview-filename-wrap">
+                <span className="code-chip">
+                  {buildVideoArtifactPlan(draft, selectedEpisode).mediaPreviewRelativePath}
+                </span>
+                <span className="code-chip">
+                  {buildVideoArtifactPlan(draft, selectedEpisode).nfoRelativePath}
+                </span>
+              </div>
+
+              <Text className="ui-label">Thumbnail preview</Text>
+              {selectedEpisode.thumbnailUrl ? (
+                <Image
+                  src={getThumbnailProxyUrl(selectedEpisode.thumbnailUrl)}
+                  alt={selectedEpisode.originalTitle}
+                  width={240}
+                  height={135}
+                  className="u-img-cover-r8"
+                  preview={false}
+                />
+              ) : (
+                <Text type="secondary">No thumbnail available</Text>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {activeSeasonNumber && (
+        <SeasonMassRenameModal
+          draft={draft}
+          seasonNumber={activeSeasonNumber}
+          seasonEpisodes={seasonEpisodes}
+          open={isSeasonMassRenameOpen}
+          onCancel={() => setIsSeasonMassRenameOpen(false)}
+          onApply={handleApplySeasonRename}
+        />
+      )}
+    </>
   );
 };

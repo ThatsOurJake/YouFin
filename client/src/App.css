@@ -281,6 +281,33 @@
   margin-bottom: 8px;
 }
 
+.season-mass-rename-button {
+  margin-top: 10px;
+}
+
+.season-rename-field {
+  min-width: 220px;
+  flex: 1 1 220px;
+}
+
+.season-rename-field.large {
+  min-width: 320px;
+  flex: 1 1 320px;
+}
+
+.text-button-link {
+  border: none;
+  background: transparent;
+  color: var(--yf-action);
+  padding: 0;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.text-button-link:hover {
+  text-decoration: underline;
+}
+
 .episodes-column,
 .detail-column {
   overflow-y: auto;
