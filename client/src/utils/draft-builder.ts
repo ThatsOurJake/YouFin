@@ -115,6 +115,38 @@ export const createDraftFromMetadata = (
   };
 };
 
+export const mergeMetadataIntoDraft = (
+  currentDraft: ProjectSubmission,
+  unsortedVideoIds: Set<string>,
+  metadata: MetadataResponse,
+) => {
+  const sortedVideos = currentDraft.videos.filter(
+    (video) => !unsortedVideoIds.has(video.videoId),
+  );
+  const sortedVideoIds = new Set(
+    sortedVideos.map((video) => video.videoId),
+  );
+  const seasonNumber =
+    currentDraft.seriesDetails?.seasonNumber ?? DEFAULT_SEASON_NUMBER;
+  const seriesTitle =
+    currentDraft.seriesDetails?.title || toSeriesTitle(metadata);
+  const unsortedVideos = transformVideos(
+    metadata,
+    currentDraft.treatmentMode,
+    seasonNumber,
+    seriesTitle,
+  ).filter((video) => !sortedVideoIds.has(video.videoId));
+
+  return {
+    draft: {
+      ...currentDraft,
+      sourceKind: metadata.sourceKind,
+      videos: [...sortedVideos, ...unsortedVideos],
+    },
+    unsortedVideoIds: new Set(unsortedVideos.map((video) => video.videoId)),
+  };
+};
+
 const toMetadataFromDraftVideo = (video: VideoSubmission): MetadataVideo => ({
   videoId: video.videoId,
   sourceUrl: video.sourceUrl,

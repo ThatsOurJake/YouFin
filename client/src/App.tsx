@@ -31,8 +31,14 @@ import { ReviewScreen } from "./components/ReviewScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import {
   createDraftFromMetadata,
+  mergeMetadataIntoDraft,
   withFallbackEpisodeNumbers,
 } from "./utils/draft-builder";
+import {
+  clearCachedPlaylistDraft,
+  readCachedPlaylistDraft,
+  writeCachedPlaylistDraft,
+} from "./utils/playlist-session-cache";
 import "./App.css";
 
 const { Header, Content, Footer } = Layout;
@@ -127,6 +133,14 @@ const App = () => {
     };
   }, [draft]);
 
+  useEffect(() => {
+    if (draft?.sourceKind !== "PLAYLIST") {
+      return;
+    }
+
+    writeCachedPlaylistDraft(draft.sourceUrl, draft, unsortedVideoIds);
+  }, [draft, unsortedVideoIds]);
+
   const submitForReview = () => {
     if (!draft) {
       return;
@@ -188,6 +202,7 @@ const App = () => {
       await submitProject(validation.data);
       messageApi.success("Project queued successfully");
       setIsReviewModalOpen(false);
+      clearCachedPlaylistDraft(draft.sourceUrl);
       setDraft(null);
       setUnsortedVideoIds(new Set());
       setIncludedVideoIds(new Set());
@@ -318,7 +333,19 @@ const App = () => {
                             return;
                           }
 
-                          if (draft) {
+                          const trimmedSourceUrl = sourceUrl.trim();
+                          const currentPlaylistDraft =
+                            draft?.sourceKind === "PLAYLIST" &&
+                            draft.sourceUrl === trimmedSourceUrl
+                              ? { draft, unsortedVideoIds }
+                              : null;
+                          const cachedPlaylistDraft = !draft
+                            ? readCachedPlaylistDraft(trimmedSourceUrl)
+                            : null;
+                          const mergeBase =
+                            currentPlaylistDraft ?? cachedPlaylistDraft;
+
+                          if (draft && !currentPlaylistDraft) {
                             const shouldReset = window.confirm(
                               "Loading metadata for a new URL will clear your current draft. Continue?",
                             );
@@ -338,27 +365,38 @@ const App = () => {
                             setFetchStatus("FETCHING");
                             setFetchError(undefined);
                             setFetchErrorCode(undefined);
-                            const metadata = await fetchMetadata(
-                              sourceUrl.trim(),
-                            );
-                            const createdDraft = createDraftFromMetadata(
-                              sourceUrl.trim(),
-                              metadata,
-                            );
-                            setDraft(createdDraft);
-                            setUnsortedVideoIds(
-                              createdDraft.treatmentMode === "MOVIE"
-                                ? new Set()
-                                : new Set(
-                                  createdDraft.videos.map(
-                                    (video) => video.videoId,
+                            const metadata = await fetchMetadata(trimmedSourceUrl);
+
+                            if (mergeBase && metadata.sourceKind === "PLAYLIST") {
+                              const mergedDraft = mergeMetadataIntoDraft(
+                                mergeBase.draft,
+                                mergeBase.unsortedVideoIds,
+                                metadata,
+                              );
+                              setDraft(mergedDraft.draft);
+                              setUnsortedVideoIds(mergedDraft.unsortedVideoIds);
+                            } else {
+                              const createdDraft = createDraftFromMetadata(
+                                trimmedSourceUrl,
+                                metadata,
+                              );
+                              setDraft(createdDraft);
+                              setUnsortedVideoIds(
+                                createdDraft.treatmentMode === "MOVIE"
+                                  ? new Set()
+                                  : new Set(
+                                    createdDraft.videos.map(
+                                      (video) => video.videoId,
+                                    ),
                                   ),
-                                ),
-                            );
+                              );
+                            }
                             setIsReviewModalOpen(false);
                             setFetchStatus("DRAFT_LOADED");
                             messageApi.success(
-                              "Metadata extracted successfully",
+                              mergeBase && metadata.sourceKind === "PLAYLIST"
+                                ? "Playlist refreshed successfully"
+                                : "Metadata extracted successfully",
                             );
                           } catch (error) {
                             setFetchStatus("ERROR");
