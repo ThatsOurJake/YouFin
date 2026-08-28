@@ -1,5 +1,6 @@
 import { buildVideoArtifactPlan, type ProjectSubmission } from "@yt/shared";
 import { Checkbox, Divider, Space, Tag, Typography } from "antd";
+import { getSeasonLabel } from "../../utils/draft-builder";
 import type { EpisodeVideo } from "./shared";
 
 const { Text } = Typography;
@@ -24,7 +25,7 @@ export const ReviewEpisodesTab = ({
       <div key={seasonNumber} className="review-season-group">
         <Text className="ui-section-kicker" type="secondary">
           {draft.seriesDetails?.seasonNames?.[seasonNumber.toString()] ??
-            `Season ${seasonNumber}`}
+            getSeasonLabel(seasonNumber)}
         </Text>
         <div className="review-episode-list">
           {episodes

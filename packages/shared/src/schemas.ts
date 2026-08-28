@@ -8,6 +8,7 @@ import {
 } from "./constants";
 
 const POSITIVE_INT_MIN = 1;
+const SEASON_NUMBER_MIN = 0;
 const UPLOAD_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_COOKIES_TEXT_LENGTH = 1024 * 1024;
 
@@ -72,7 +73,7 @@ export const metadataVideoSchema = z.object({
   thumbnailUrl: z.string().url().optional(),
   durationSeconds: z.number().int().nonnegative().optional(),
   releaseYear: z.number().int().min(1900).max(3000).optional(),
-  autoSeasonNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
+  autoSeasonNumber: z.number().int().min(SEASON_NUMBER_MIN).optional(),
   autoEpisodeNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
 });
 
@@ -103,7 +104,7 @@ export const movieDetailsSchema = z.object({
 
 export const episodeDetailsSchema = z.object({
   seriesTitle: z.string().min(1),
-  seasonNumber: z.number().int().min(POSITIVE_INT_MIN),
+  seasonNumber: z.number().int().min(SEASON_NUMBER_MIN),
   episodeNumber: z.number().int().min(POSITIVE_INT_MIN),
   episodeTitle: z.string().min(1),
 });

@@ -9,6 +9,12 @@ import type {
 const DEFAULT_SEASON_NUMBER = 1;
 const DEFAULT_EPISODE_NUMBER = 1;
 
+export const getSeasonLabel = (seasonNumber: number) =>
+  seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
+
+export const getSeasonFolderName = (seasonNumber: number) =>
+  `Season ${seasonNumber.toString().padStart(2, "0")}`;
+
 const toSeriesTitle = (metadata: MetadataResponse) =>
   metadata.sourceTitle || metadata.videos[0]?.uploader || "YouTube Series";
 
@@ -79,9 +85,9 @@ export const createDraftFromMetadata = (
   const inferredSeriesTitle = toSeriesTitle(metadata);
   const seasonNumber =
     metadata.videos[0]?.autoSeasonNumber ?? DEFAULT_SEASON_NUMBER;
-  const seasonNames = { [seasonNumber.toString()]: `Season ${seasonNumber}` };
+  const seasonNames = { [seasonNumber.toString()]: getSeasonLabel(seasonNumber) };
   const seasonFolderNames = {
-    [seasonNumber.toString()]: `Season ${seasonNumber.toString().padStart(2, "0")}`,
+    [seasonNumber.toString()]: getSeasonFolderName(seasonNumber),
   };
 
   return {
@@ -95,7 +101,7 @@ export const createDraftFromMetadata = (
         description: metadata.sourceDescription,
         year: metadata.videos[0]?.releaseYear,
         seasonNumber,
-        seasonName: `Season ${seasonNumber}`,
+        seasonName: getSeasonLabel(seasonNumber),
         seasonNames,
         seasonFolderNames,
       }
@@ -156,13 +162,13 @@ export const remapDraftForTreatment = (
         year: currentDraft.seriesDetails?.year,
         seasonNumber,
         seasonName:
-          currentDraft.seriesDetails?.seasonName ?? `Season ${seasonNumber}`,
+          currentDraft.seriesDetails?.seasonName ?? getSeasonLabel(seasonNumber),
         seasonNames: currentDraft.seriesDetails?.seasonNames ?? {
-          [seasonNumber.toString()]: `Season ${seasonNumber}`,
+          [seasonNumber.toString()]: getSeasonLabel(seasonNumber),
         },
         seasonDescriptions: currentDraft.seriesDetails?.seasonDescriptions,
         seasonFolderNames: currentDraft.seriesDetails?.seasonFolderNames ?? {
-          [seasonNumber.toString()]: `Season ${seasonNumber.toString().padStart(2, "0")}`,
+          [seasonNumber.toString()]: getSeasonFolderName(seasonNumber),
         },
       }
       : undefined,

@@ -42,7 +42,7 @@ export const ReviewNfoTab = ({
     {seasonNumbers.map((seasonNumber) => (
       <div key={seasonNumber}>
         <Text className="u-text-11" type="secondary">
-          {`Season ${seasonNumber}.nfo`}
+          {seasonNumber === 0 ? "Specials (season.nfo)" : `Season ${seasonNumber}.nfo`}
         </Text>
         <pre
           className="xml-preview"

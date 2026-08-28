@@ -16,7 +16,12 @@ import {
 } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { getThumbnailProxyUrl } from "../../api/api-client";
-import { remapDraftForTreatment, syncSeriesTitleAcrossEpisodes } from "../../utils/draft-builder";
+import {
+  getSeasonFolderName,
+  getSeasonLabel,
+  remapDraftForTreatment,
+  syncSeriesTitleAcrossEpisodes,
+} from "../../utils/draft-builder";
 import {
   applySeasonMassRename,
   type BaseMetadataEditorProps,
@@ -96,7 +101,7 @@ export const SeriesMetadataEditor = ({
   const activeSeasonNumber = activeSeasonKey === "UNSORTED" ? null : Number(activeSeasonKey);
   const seasonEpisodes = useMemo(
     () =>
-      activeSeasonNumber
+      activeSeasonNumber !== null
         ? assignedEpisodeVideos
           .filter((video) => video.episodeDetails.seasonNumber === activeSeasonNumber)
           .sort(
@@ -128,11 +133,11 @@ export const SeriesMetadataEditor = ({
         ...draft.seriesDetails,
         seasonNames: {
           ...draft.seriesDetails.seasonNames,
-          [nextSeasonNumber.toString()]: `Season ${nextSeasonNumber}`,
+          [nextSeasonNumber.toString()]: getSeasonLabel(nextSeasonNumber),
         },
         seasonFolderNames: {
           ...draft.seriesDetails.seasonFolderNames,
-          [nextSeasonNumber.toString()]: `Season ${nextSeasonNumber.toString().padStart(2, "0")}`,
+          [nextSeasonNumber.toString()]: getSeasonFolderName(nextSeasonNumber),
         },
       },
     };
@@ -155,6 +160,7 @@ export const SeriesMetadataEditor = ({
           0,
         ) + 1;
 
+    const nextSeasonKey = seasonNumber.toString();
     const nextDraft = {
       ...draft,
       videos: draft.videos.map((video) => {
@@ -174,6 +180,23 @@ export const SeriesMetadataEditor = ({
         nextEpisodeNumber += 1;
         return assignedVideo;
       }),
+      seriesDetails: draft.seriesDetails
+        ? {
+          ...draft.seriesDetails,
+          seasonNames: {
+            ...draft.seriesDetails.seasonNames,
+            [nextSeasonKey]:
+              draft.seriesDetails.seasonNames?.[nextSeasonKey] ??
+              getSeasonLabel(seasonNumber),
+          },
+          seasonFolderNames: {
+            ...draft.seriesDetails.seasonFolderNames,
+            [nextSeasonKey]:
+              draft.seriesDetails.seasonFolderNames?.[nextSeasonKey] ??
+              getSeasonFolderName(seasonNumber),
+          },
+        }
+        : undefined,
     };
 
     const nextUnsorted = new Set(unsortedVideoIds);
@@ -212,11 +235,11 @@ export const SeriesMetadataEditor = ({
         ...draft.seriesDetails,
         seasonNames: {
           ...draft.seriesDetails.seasonNames,
-          [nextSeasonNumber.toString()]: `Season ${nextSeasonNumber}`,
+          [nextSeasonNumber.toString()]: getSeasonLabel(nextSeasonNumber),
         },
         seasonFolderNames: {
           ...draft.seriesDetails.seasonFolderNames,
-          [nextSeasonNumber.toString()]: `Season ${nextSeasonNumber.toString().padStart(2, "0")}`,
+          [nextSeasonNumber.toString()]: getSeasonFolderName(nextSeasonNumber),
         },
       },
     };
@@ -306,9 +329,9 @@ export const SeriesMetadataEditor = ({
   };
 
   const activeSeasonTitle =
-    activeSeasonNumber && draft.seriesDetails
+    activeSeasonNumber !== null && draft.seriesDetails
       ? draft.seriesDetails.seasonNames?.[activeSeasonNumber.toString()] ??
-      `Season ${activeSeasonNumber}`
+      getSeasonLabel(activeSeasonNumber)
       : "";
 
   const updateEpisodeField = (
@@ -328,6 +351,47 @@ export const SeriesMetadataEditor = ({
     });
 
     onChange(nextDraft);
+    setEditedEpisodeIds((current) => new Set(current).add(selectedEpisode.videoId));
+  };
+
+  const updateSelectedEpisodeSeason = (seasonNumber: number) => {
+    if (!selectedEpisode || !draft.seriesDetails) {
+      return;
+    }
+
+    const seasonKey = seasonNumber.toString();
+    const nextDraft = updateVideoInDraft(draft, selectedEpisode.videoId, (video) => {
+      if (video.videoKind !== "EPISODE") {
+        return video;
+      }
+
+      return {
+        ...video,
+        episodeDetails: {
+          ...video.episodeDetails,
+          seasonNumber,
+        },
+      };
+    });
+
+    onChange({
+      ...nextDraft,
+      seriesDetails: {
+        ...draft.seriesDetails,
+        seasonNames: {
+          ...draft.seriesDetails.seasonNames,
+          [seasonKey]:
+            draft.seriesDetails.seasonNames?.[seasonKey] ??
+            getSeasonLabel(seasonNumber),
+        },
+        seasonFolderNames: {
+          ...draft.seriesDetails.seasonFolderNames,
+          [seasonKey]:
+            draft.seriesDetails.seasonFolderNames?.[seasonKey] ??
+            getSeasonFolderName(seasonNumber),
+        },
+      },
+    });
     setEditedEpisodeIds((current) => new Set(current).add(selectedEpisode.videoId));
   };
 
@@ -436,7 +500,7 @@ export const SeriesMetadataEditor = ({
             {seasonNumbers.map((seasonNumber) => {
               const label =
                 draft.seriesDetails?.seasonNames?.[seasonNumber.toString()] ??
-                `Season ${seasonNumber}`;
+                getSeasonLabel(seasonNumber);
 
               return (
                 <button
@@ -495,7 +559,10 @@ export const SeriesMetadataEditor = ({
                     {selectedUnsortedIds.size} selected
                   </Text>
                   <Space size={6} wrap>
-                    {seasonNumbers.map((seasonNumber) => (
+                    <Button size="small" onClick={() => assignSelectedUnsorted(0)}>
+                      Move to Specials
+                    </Button>
+                    {seasonNumbers.filter((seasonNumber) => seasonNumber !== 0).map((seasonNumber) => (
                       <Button
                         key={seasonNumber}
                         size="small"
@@ -513,18 +580,17 @@ export const SeriesMetadataEditor = ({
 
               <div className="unsorted-list">
                 {unsortedVideos.map((video) => (
-                  <div
+                  <label
                     key={video.videoId}
                     className={
                       selectedUnsortedIds.has(video.videoId)
                         ? "unsorted-card selected"
                         : "unsorted-card"
                     }
-                    onClick={() => toggleUnsortedSelection(video.videoId)}
                   >
-                    <Checkbox
+                    <input
+                      type="checkbox"
                       checked={selectedUnsortedIds.has(video.videoId)}
-                      onClick={(event) => event.stopPropagation()}
                       onChange={() => toggleUnsortedSelection(video.videoId)}
                     />
                     {video.thumbnailUrl ? (
@@ -545,7 +611,7 @@ export const SeriesMetadataEditor = ({
                         {video.uploadedAt ?? "Unknown date"}
                       </Text>
                     </div>
-                  </div>
+                  </label>
                 ))}
               </div>
             </>
@@ -553,19 +619,19 @@ export const SeriesMetadataEditor = ({
             <>
               <div className="column-header season-header-block">
                 <Text className="ui-label">{activeSeasonTitle}</Text>
-                {activeSeasonNumber && (
+                {activeSeasonNumber !== null && (
                   <Button danger size="small" onClick={() => removeSeason(activeSeasonNumber)}>
                     Remove season
                   </Button>
                 )}
               </div>
-              {activeSeasonNumber && draft.seriesDetails && (
+              {activeSeasonNumber !== null && draft.seriesDetails && (
                 <div className="season-settings-panel">
                   <Text className="ui-label">Season label</Text>
                   <Input
                     value={
                       draft.seriesDetails.seasonNames?.[activeSeasonNumber.toString()] ??
-                      `Season ${activeSeasonNumber}`
+                      getSeasonLabel(activeSeasonNumber)
                     }
                     onChange={(event) => {
                       setSeasonLabel(activeSeasonNumber, event.target.value);
@@ -576,7 +642,7 @@ export const SeriesMetadataEditor = ({
                   <Input
                     value={
                       draft.seriesDetails.seasonFolderNames?.[activeSeasonNumber.toString()] ??
-                      `Season ${activeSeasonNumber.toString().padStart(2, "0")}`
+                      getSeasonFolderName(activeSeasonNumber)
                     }
                     onChange={(event) => {
                       setSeasonFolderName(activeSeasonNumber, event.target.value);
@@ -700,17 +766,11 @@ export const SeriesMetadataEditor = ({
                 <div>
                   <Text className="ui-label">Season number</Text>
                   <InputNumber
-                    min={1}
+                    min={0}
                     className="u-w-full"
                     value={selectedEpisode.episodeDetails.seasonNumber}
                     onChange={(value) => {
-                      updateEpisodeField((video) => ({
-                        ...video,
-                        episodeDetails: {
-                          ...video.episodeDetails,
-                          seasonNumber: value ?? 1,
-                        },
-                      }));
+                      updateSelectedEpisodeSeason(value ?? 1);
                     }}
                   />
                 </div>
@@ -776,7 +836,7 @@ export const SeriesMetadataEditor = ({
         </section>
       </div>
 
-      {activeSeasonNumber && (
+      {activeSeasonNumber !== null && (
         <SeasonMassRenameModal
           draft={draft}
           seasonNumber={activeSeasonNumber}
