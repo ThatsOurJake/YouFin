@@ -39,6 +39,7 @@ interface SpawnResult {
 const runYtDlpDownload = (
   outputTemplatePath: string,
   sourceUrl: string,
+  cookiesFilePath?: string,
 ): Promise<SpawnResult> =>
   new Promise((resolve, reject) => {
     const args = [
@@ -48,13 +49,14 @@ const runYtDlpDownload = (
       BEST_MP4_FORMAT_SELECTOR,
       "--merge-output-format",
       "mp4",
+      ...(cookiesFilePath ? ["--cookies", cookiesFilePath] : []),
       "-o",
       outputTemplatePath,
       sourceUrl,
     ];
 
     logger.debug({
-      message: `ytdlp download args: ${args}`,
+      message: `ytdlp download${cookiesFilePath ? " with configured cookies" : ""}: ${sourceUrl}`,
     });
 
     const childProcess = spawn(YT_DLP_BINARY, args, {
@@ -165,9 +167,6 @@ const runWorker = async () => {
   logger.info({
     message: `Processing ${payload.videoJob.videoId}`,
   });
-  logger.debug({
-    message: JSON.stringify(payload, null, 2),
-  });
 
   const outputTemplateAbsolutePath = posixRelativeToAbsolute(
     payload.downloadRoot,
@@ -183,6 +182,7 @@ const runWorker = async () => {
     const commandResult = await runYtDlpDownload(
       outputTemplateAbsolutePath,
       payload.videoJob.sourceUrl,
+      payload.cookiesFilePath,
     );
 
     if (commandResult.exitCode !== 0) {

@@ -1,4 +1,5 @@
-import { Typography } from "antd";
+import { Button, Typography } from "antd";
+import type { MetadataErrorCode } from "@yt/shared";
 
 const { Text } = Typography;
 
@@ -7,11 +8,15 @@ export type FetchStatus = "IDLE" | "DRAFT_LOADED" | "FETCHING" | "ERROR";
 interface FetchStatusBoxProps {
   status: FetchStatus;
   errorMessage?: string;
+  errorCode?: MetadataErrorCode;
+  onOpenSettings?: () => void;
 }
 
 export const FetchStatusBox = ({
   status,
   errorMessage,
+  errorCode,
+  onOpenSettings,
 }: FetchStatusBoxProps) => {
   if (status === "FETCHING") {
     return (
@@ -42,6 +47,11 @@ export const FetchStatusBox = ({
         <Text type="secondary" className="u-text-11">
           {errorMessage ?? "Metadata fetch failed"}
         </Text>
+        {errorCode === "COOKIES_REQUIRED" && onOpenSettings ? (
+          <Button size="small" type="link" onClick={onOpenSettings}>
+            Open Settings
+          </Button>
+        ) : null}
       </div>
     );
   }

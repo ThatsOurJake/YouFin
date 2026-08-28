@@ -20,9 +20,9 @@ export const buildMovieNfo = (
   const lines = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     "<movie>",
-    `  <title>${escapeXml(video.movieDetails.title)}</title>`,
-    optionalTag("originaltitle", video.originalTitle),
-    optionalTag("plot", video.description),
+    `  <title>${escapeXml(video.movieDetails.title.trim())}</title>`,
+    optionalTag("originaltitle", video.originalTitle.trim()),
+    optionalTag("plot", video.description?.trim()),
     optionalTag("year", video.movieDetails.year ?? video.releaseYear),
     optionalTag("studio", video.uploader),
     "</movie>",
@@ -37,11 +37,11 @@ export const buildEpisodeNfo = (
   const lines = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     "<episodedetails>",
-    `  <title>${escapeXml(video.episodeDetails.episodeTitle)}</title>`,
-    `  <showtitle>${escapeXml(video.episodeDetails.seriesTitle)}</showtitle>`,
+    `  <title>${escapeXml(video.episodeDetails.episodeTitle.trim())}</title>`,
+    `  <showtitle>${escapeXml(video.episodeDetails.seriesTitle.trim())}</showtitle>`,
     optionalTag("season", video.episodeDetails.seasonNumber),
     optionalTag("episode", video.episodeDetails.episodeNumber),
-    optionalTag("plot", video.description),
+    optionalTag("plot", video.description?.trim()),
     optionalTag("studio", video.uploader),
     optionalTag("aired", video.uploadedAt),
     "</episodedetails>",
@@ -60,8 +60,8 @@ export const buildTvShowNfo = (
   const lines = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     "<tvshow>",
-    `  <title>${escapeXml(project.seriesDetails.title)}</title>`,
-    optionalTag("plot", project.seriesDetails.description),
+    `  <title>${escapeXml(project.seriesDetails.title.trim())}</title>`,
+    optionalTag("plot", project.seriesDetails.description?.trim()),
     optionalTag("year", project.seriesDetails.year),
     "</tvshow>",
   ];

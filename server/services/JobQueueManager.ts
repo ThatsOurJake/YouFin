@@ -34,6 +34,7 @@ import {
   readErrorLogByFileName,
 } from "./persistence";
 import { getCachedThumbnail } from "./thumbnail-cache";
+import { getConfiguredCookiesPath } from "./cookies";
 
 interface QueueItem {
   projectId: string;
@@ -342,11 +343,14 @@ export class JobQueueManager {
     await persistVideoJob(video);
     await persistProjectJob(project);
 
+    const cookiesFilePath = await getConfiguredCookiesPath();
+
     const workerPayload: DownloadWorkerPayload = {
       downloadRoot: DEFAULT_DOWNLOAD_ROOT_DIRECTORY,
       errorLogDirectory: ERROR_LOG_DIRECTORY,
       includeThumbnails: project.includeThumbnails,
       videoJob: video,
+      ...(cookiesFilePath ? { cookiesFilePath } : {}),
       ...(project.seriesDetails
         ? {
           seriesDetails: project.seriesDetails,

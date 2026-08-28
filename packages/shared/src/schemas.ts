@@ -9,6 +9,7 @@ import {
 
 const POSITIVE_INT_MIN = 1;
 const UPLOAD_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_COOKIES_TEXT_LENGTH = 1024 * 1024;
 
 export const jobStatusSchema = z.enum(JOB_STATUSES);
 export const projectStatusSchema = z.enum(PROJECT_STATUSES);
@@ -43,6 +44,22 @@ export const youtubeUrlSchema = z
 
 export const metadataRequestSchema = z.object({
   url: youtubeUrlSchema,
+});
+
+export const metadataErrorCodeSchema = z.enum(["COOKIES_REQUIRED"]);
+
+export const metadataErrorResponseSchema = z.object({
+  error: z.string().min(1),
+  details: z.string().optional(),
+  code: metadataErrorCodeSchema.optional(),
+});
+
+export const cookiesSettingsStatusSchema = z.object({
+  configured: z.boolean(),
+});
+
+export const saveCookiesSettingsRequestSchema = z.object({
+  cookiesText: z.string().min(1).max(MAX_COOKIES_TEXT_LENGTH),
 });
 
 export const metadataVideoSchema = z.object({
@@ -248,6 +265,14 @@ export type VideoKind = z.infer<typeof videoKindSchema>;
 export type MetadataRequest = z.infer<typeof metadataRequestSchema>;
 export type MetadataVideo = z.infer<typeof metadataVideoSchema>;
 export type MetadataResponse = z.infer<typeof metadataResponseSchema>;
+export type MetadataErrorCode = z.infer<typeof metadataErrorCodeSchema>;
+export type MetadataErrorResponse = z.infer<typeof metadataErrorResponseSchema>;
+export type CookiesSettingsStatus = z.infer<
+  typeof cookiesSettingsStatusSchema
+>;
+export type SaveCookiesSettingsRequest = z.infer<
+  typeof saveCookiesSettingsRequestSchema
+>;
 
 export type SeriesDetails = z.infer<typeof seriesDetailsSchema>;
 export type MovieDetails = z.infer<typeof movieDetailsSchema>;

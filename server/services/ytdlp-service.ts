@@ -33,8 +33,23 @@ interface SpawnResult {
   stderr: string;
 }
 
+interface YtDlpOptions {
+  cookiesFilePath?: string;
+  playlistRange?: {
+    start: number;
+    end: number;
+  };
+}
+
 const YT_DLP_BINARY = "yt-dlp";
 const PLAYLIST_PAGE_SIZE = 100;
+
+export class CookiesRequiredError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = "CookiesRequiredError";
+  }
+}
 
 const normalizeUploadDate = (uploadDate?: string) => {
   if (uploadDate?.length !== 8) {
@@ -53,15 +68,14 @@ const logger = loggerBuilder({
 
 const runYtDlp = (
   url: string,
-  options?: {
-    playlistRange?: {
-      start: number;
-      end: number;
-    };
-  },
+  options?: YtDlpOptions,
 ): Promise<SpawnResult> =>
   new Promise((resolve, reject) => {
     const args = ["--dump-single-json", "--no-warnings"];
+
+    if (options?.cookiesFilePath) {
+      args.push("--cookies", options.cookiesFilePath);
+    }
 
     if (options?.playlistRange) {
       const { start, end } = options.playlistRange;
@@ -71,7 +85,7 @@ const runYtDlp = (
     args.push(url);
 
     logger.debug({
-      message: `Running ytdlp with args: ${args}`,
+      message: `Running ytdlp metadata extraction${options?.cookiesFilePath ? " with configured cookies" : ""}`,
     });
 
     const childProcess = spawn(YT_DLP_BINARY, args, {
@@ -159,9 +173,15 @@ const parsePayload = (stdout: string): RawYtDlpPayload => {
   }
 };
 
+const hasCookiesRequiredError = (stderr: string) =>
+  /age[- ]restricted|sign in to confirm your age|use --cookies|cookies-from-browser|authentication is required/i.test(
+    stderr,
+  );
+
 const fetchPlaylistEntriesWithPagination = async (
   url: string,
   initialPayload: RawYtDlpPayload,
+  options?: Pick<YtDlpOptions, "cookiesFilePath">,
 ): Promise<RawYtDlpPayload> => {
   const initialEntries = Array.isArray(initialPayload.entries)
     ? initialPayload.entries
@@ -195,6 +215,7 @@ const fetchPlaylistEntriesWithPagination = async (
   ) {
     const end = Math.min(start + PLAYLIST_PAGE_SIZE - 1, reportedCount);
     const pageResult = await runYtDlp(url, {
+      ...options,
       playlistRange: {
         start,
         end,
@@ -221,6 +242,7 @@ const fetchPlaylistEntriesWithPagination = async (
       });
 
       const fallbackResult = await runYtDlp(url, {
+        ...options,
         playlistRange: {
           start: 1,
           end,
@@ -265,19 +287,23 @@ const fetchPlaylistEntriesWithPagination = async (
 
 export const fetchMetadataFromYtDlp = async (
   url: string,
+  options?: Pick<YtDlpOptions, "cookiesFilePath">,
 ): Promise<MetadataResponse> => {
-  const result = await runYtDlp(url);
+  const result = await runYtDlp(url, options);
 
   if (result.exitCode !== 0) {
-    throw new Error(
-      result.stderr || `yt-dlp failed with exit code ${result.exitCode}`,
-    );
+    const message = result.stderr || `yt-dlp failed with exit code ${result.exitCode}`;
+    if (hasCookiesRequiredError(message)) {
+      throw new CookiesRequiredError(message);
+    }
+
+    throw new Error(message);
   }
 
   const parsedPayload = parsePayload(result.stdout);
 
   const payloadWithPagination = Array.isArray(parsedPayload.entries)
-    ? await fetchPlaylistEntriesWithPagination(url, parsedPayload)
+    ? await fetchPlaylistEntriesWithPagination(url, parsedPayload, options)
     : parsedPayload;
 
   const metadata = mapPayloadToMetadata(payloadWithPagination);

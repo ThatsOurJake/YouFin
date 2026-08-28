@@ -1,6 +1,7 @@
 import type { SeriesDetails, VideoJob } from "@yt/shared";
 
 export interface DownloadWorkerPayload {
+  cookiesFilePath?: string;
   downloadRoot: string;
   errorLogDirectory: string;
   includeThumbnails: boolean;

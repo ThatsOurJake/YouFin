@@ -19,11 +19,16 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { fetchMetadata, submitProject } from "./api/api-client";
+import {
+  fetchMetadata,
+  MetadataFetchError,
+  submitProject,
+} from "./api/api-client";
 import { type FetchStatus, FetchStatusBox } from "./components/FetchStatusBox";
 import { JobsHistoryScreen } from "./components/JobsHistoryScreen";
 import { MetadataEditor } from "./components/MetadataEditor";
 import { ReviewScreen } from "./components/ReviewScreen";
+import { SettingsScreen } from "./components/SettingsScreen";
 import {
   createDraftFromMetadata,
   withFallbackEpisodeNumbers,
@@ -87,13 +92,18 @@ const App = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fetchStatus, setFetchStatus] = useState<FetchStatus>("IDLE");
   const [fetchError, setFetchError] = useState<string | undefined>(undefined);
+  const [fetchErrorCode, setFetchErrorCode] = useState<
+    "COOKIES_REQUIRED" | undefined
+  >(undefined);
   const [messageApi, messageContext] = message.useMessage();
   const location = useLocation();
   const navigate = useNavigate();
 
   const currentRoute = location.pathname.startsWith("/jobs")
     ? "/jobs"
-    : "/input";
+    : location.pathname.startsWith("/settings")
+      ? "/settings"
+      : "/input";
   const isInputRoute = currentRoute === "/input";
   const { sortedCount, unsortedCount } = getSortedAndUnsortedCounts(
     draft,
@@ -183,6 +193,7 @@ const App = () => {
       setIncludedVideoIds(new Set());
       setFetchStatus("IDLE");
       setFetchError(undefined);
+      setFetchErrorCode(undefined);
       navigate("/jobs");
     } catch (error) {
       messageApi.error(
@@ -263,6 +274,7 @@ const App = () => {
             items={[
               { key: "/input", label: "Input / Review" },
               { key: "/jobs", label: "Jobs" },
+              { key: "/settings", label: "Settings" },
             ]}
             onClick={({ key }) => {
               if (draft && currentRoute === "/input" && key !== "/input") {
@@ -325,6 +337,7 @@ const App = () => {
                             setIsFetchingMetadata(true);
                             setFetchStatus("FETCHING");
                             setFetchError(undefined);
+                            setFetchErrorCode(undefined);
                             const metadata = await fetchMetadata(
                               sourceUrl.trim(),
                             );
@@ -354,6 +367,11 @@ const App = () => {
                                 ? error.message
                                 : "Failed to extract metadata",
                             );
+                            setFetchErrorCode(
+                              error instanceof MetadataFetchError
+                                ? error.code
+                                : undefined,
+                            );
                             messageApi.error(
                               error instanceof Error
                                 ? error.message
@@ -370,6 +388,8 @@ const App = () => {
                     <FetchStatusBox
                       status={fetchStatus}
                       errorMessage={fetchError}
+                      errorCode={fetchErrorCode}
+                      onOpenSettings={() => navigate("/settings")}
                     />
                   </div>
 
@@ -425,6 +445,10 @@ const App = () => {
                   <JobsHistoryScreen />
                 </section>
               }
+            />
+            <Route
+              path="/settings"
+              element={<SettingsScreen />}
             />
           </Routes>
         </Content>

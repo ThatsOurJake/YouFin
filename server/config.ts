@@ -17,6 +17,7 @@ export const PROJECT_JOBS_DIRECTORY = path.join(
   "projects",
 );
 export const ERROR_LOG_DIRECTORY = path.join(JOBS_ROOT_DIRECTORY, "errors");
+export const COOKIES_FILE_PATH = path.join(JOBS_ROOT_DIRECTORY, "cookies.txt");
 
 export const DEFAULT_DOWNLOAD_ROOT_DIRECTORY = path.join(
   appDirectory,

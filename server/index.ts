@@ -15,6 +15,11 @@ import {
   metadataController,
   thumbnailProxyController,
 } from "./api/metadata-controller";
+import {
+  clearCookiesSettingsController,
+  getCookiesSettingsController,
+  saveCookiesSettingsController,
+} from "./api/settings-controller";
 import { API_PORT, SERVE_CLIENT_ASSETS } from "./config";
 import { JobQueueManager } from "./services/JobQueueManager";
 import { getAppDirectory } from "./utils/app-directory";
@@ -61,6 +66,9 @@ const createServer = async () => {
 
   router.post("/metadata", metadataController);
   router.get("/thumbnail", thumbnailProxyController);
+  router.get("/settings/cookies", getCookiesSettingsController);
+  router.put("/settings/cookies", saveCookiesSettingsController);
+  router.delete("/settings/cookies", clearCookiesSettingsController);
   router.post("/submit", createSubmitProjectController(queueManager));
   router.get("/projects", createListProjectsController(queueManager));
   router.get(

@@ -1,5 +1,8 @@
 import {
+  cookiesSettingsStatusSchema,
   errorLogResponseSchema,
+  type CookiesSettingsStatus,
+  type MetadataErrorCode,
   type MetadataResponse,
   metadataResponseSchema,
   type ProjectJob,
@@ -11,6 +14,16 @@ import {
 } from "@yt/shared";
 
 const API_PREFIX = "/api";
+
+export class MetadataFetchError extends Error {
+  public readonly code?: MetadataErrorCode;
+
+  public constructor(message: string, code?: MetadataErrorCode) {
+    super(message);
+    this.name = "MetadataFetchError";
+    this.code = code;
+  }
+}
 
 const parseJsonResponse = async <T>(
   response: Response,
@@ -42,7 +55,51 @@ export const fetchMetadata = async (url: string): Promise<MetadataResponse> => {
     body: JSON.stringify({ url }),
   });
 
-  return parseJsonResponse(response, metadataResponseSchema.parse);
+  const responseBody = (await response.json()) as unknown;
+
+  if (!response.ok) {
+    const errorBody =
+      typeof responseBody === "object" && responseBody ? responseBody : undefined;
+    const message =
+      errorBody &&
+        "error" in errorBody &&
+        typeof errorBody.error === "string"
+        ? errorBody.error
+        : `Request failed with status ${response.status}`;
+    const code =
+      errorBody &&
+        "code" in errorBody &&
+        errorBody.code === "COOKIES_REQUIRED"
+        ? errorBody.code
+        : undefined;
+
+    throw new MetadataFetchError(message, code);
+  }
+
+  return metadataResponseSchema.parse(responseBody);
+};
+
+export const fetchCookiesSettings = async (): Promise<CookiesSettingsStatus> => {
+  const response = await fetch(`${API_PREFIX}/settings/cookies`);
+  return parseJsonResponse(response, cookiesSettingsStatusSchema.parse);
+};
+
+export const saveCookiesSettings = async (cookiesText: string) => {
+  const response = await fetch(`${API_PREFIX}/settings/cookies`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cookiesText }),
+  });
+
+  return parseJsonResponse(response, cookiesSettingsStatusSchema.parse);
+};
+
+export const clearCookiesSettings = async () => {
+  const response = await fetch(`${API_PREFIX}/settings/cookies`, {
+    method: "DELETE",
+  });
+
+  return parseJsonResponse(response, cookiesSettingsStatusSchema.parse);
 };
 
 export const submitProject = async (project: ProjectSubmission) => {

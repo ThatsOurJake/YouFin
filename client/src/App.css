@@ -192,6 +192,20 @@
   border-top: 1px solid var(--yf-border-subtle);
 }
 
+.settings-screen {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.settings-panel {
+  max-width: 720px;
+}
+
+.settings-panel .ant-typography {
+  margin-bottom: 0;
+}
+
 .editor-columns-layout {
   height: 100%;
   display: grid;

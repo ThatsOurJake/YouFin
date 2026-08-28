@@ -187,6 +187,18 @@ export const SeriesMetadataEditor = ({
     setActiveSeasonKey(seasonNumber.toString());
   };
 
+  const toggleUnsortedSelection = (videoId: string) => {
+    const nextSelected = new Set(selectedUnsortedIds);
+
+    if (nextSelected.has(videoId)) {
+      nextSelected.delete(videoId);
+    } else {
+      nextSelected.add(videoId);
+    }
+
+    setSelectedUnsortedIds(nextSelected);
+  };
+
   const assignSelectedToNewSeason = () => {
     const nextSeasonNumber = (seasonNumbers.at(-1) ?? 0) + 1;
 
@@ -508,20 +520,12 @@ export const SeriesMetadataEditor = ({
                         ? "unsorted-card selected"
                         : "unsorted-card"
                     }
+                    onClick={() => toggleUnsortedSelection(video.videoId)}
                   >
                     <Checkbox
                       checked={selectedUnsortedIds.has(video.videoId)}
-                      onChange={(event) => {
-                        const nextSelected = new Set(selectedUnsortedIds);
-
-                        if (event.target.checked) {
-                          nextSelected.add(video.videoId);
-                        } else {
-                          nextSelected.delete(video.videoId);
-                        }
-
-                        setSelectedUnsortedIds(nextSelected);
-                      }}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => toggleUnsortedSelection(video.videoId)}
                     />
                     {video.thumbnailUrl ? (
                       <Image

@@ -1,7 +1,11 @@
 import { metadataRequestSchema, metadataResponseSchema } from "@yt/shared";
 import type { Context } from "koa";
 import { getCachedThumbnail } from "../services/thumbnail-cache";
-import { fetchMetadataFromYtDlp } from "../services/ytdlp-service";
+import { getConfiguredCookiesPath } from "../services/cookies";
+import {
+  CookiesRequiredError,
+  fetchMetadataFromYtDlp,
+} from "../services/ytdlp-service";
 import { loggerBuilder } from "../utils/logger";
 
 const logger = loggerBuilder({
@@ -27,7 +31,11 @@ export const metadataController = async (ctx: Context) => {
   }
 
   try {
-    const metadata = await fetchMetadataFromYtDlp(parsedBody.data.url);
+    const cookiesFilePath = await getConfiguredCookiesPath();
+    const metadata = await fetchMetadataFromYtDlp(
+      parsedBody.data.url,
+      cookiesFilePath ? { cookiesFilePath } : undefined,
+    );
     ctx.status = 200;
     ctx.body = metadataResponseSchema.parse(metadata);
   } catch (error) {
@@ -44,6 +52,9 @@ export const metadataController = async (ctx: Context) => {
     ctx.body = {
       error: "Failed to fetch metadata",
       details: errMsg,
+      ...(error instanceof CookiesRequiredError
+        ? { code: "COOKIES_REQUIRED" }
+        : {}),
     };
   }
 };
