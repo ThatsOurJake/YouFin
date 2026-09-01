@@ -57,6 +57,8 @@ const toEpisodeVideo = (
     seriesTitle,
     seasonNumber,
     episodeNumber: video.autoEpisodeNumber ?? index + 1,
+    displaySeasonNumber: video.displaySeasonNumber,
+    displayEpisodeNumber: video.displayEpisodeNumber,
     episodeTitle: video.title,
   },
 });
@@ -164,6 +166,14 @@ const toMetadataFromDraftVideo = (video: VideoSubmission): MetadataVideo => ({
   autoEpisodeNumber:
     video.videoKind === "EPISODE"
       ? video.episodeDetails.episodeNumber
+      : undefined,
+  displaySeasonNumber:
+    video.videoKind === "EPISODE"
+      ? video.episodeDetails.displaySeasonNumber
+      : undefined,
+  displayEpisodeNumber:
+    video.videoKind === "EPISODE"
+      ? video.episodeDetails.displayEpisodeNumber
       : undefined,
 });
 

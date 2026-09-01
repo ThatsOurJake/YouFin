@@ -41,6 +41,8 @@ export const buildEpisodeNfo = (
     `  <showtitle>${escapeXml(video.episodeDetails.seriesTitle.trim())}</showtitle>`,
     optionalTag("season", video.episodeDetails.seasonNumber),
     optionalTag("episode", video.episodeDetails.episodeNumber),
+    optionalTag("displayseason", video.episodeDetails.displaySeasonNumber),
+    optionalTag("displayepisode", video.episodeDetails.displayEpisodeNumber),
     optionalTag("plot", video.description?.trim()),
     optionalTag("studio", video.uploader),
     optionalTag("aired", video.uploadedAt),

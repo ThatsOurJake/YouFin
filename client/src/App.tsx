@@ -35,15 +35,19 @@ import {
   withFallbackEpisodeNumbers,
 } from "./utils/draft-builder";
 import {
-  clearCachedPlaylistDraft,
-  readCachedPlaylistDraft,
-  writeCachedPlaylistDraft,
+  readCachedPlaylistMetadata,
+  writeCachedPlaylistMetadata,
 } from "./utils/playlist-session-cache";
 import "./App.css";
 
 const { Header, Content, Footer } = Layout;
 
 const SAVED_DRAFT_KEY = "youfin.savedDraft.v1";
+
+interface SavedDraft {
+  draft: ProjectSubmission;
+  unsortedVideoIds: string[];
+}
 
 const getSortedAndUnsortedCounts = (
   draft: ProjectSubmission | null,
@@ -134,12 +138,38 @@ const App = () => {
   }, [draft]);
 
   useEffect(() => {
-    if (draft?.sourceKind !== "PLAYLIST") {
-      return;
-    }
+    try {
+      const savedValue = localStorage.getItem(SAVED_DRAFT_KEY);
 
-    writeCachedPlaylistDraft(draft.sourceUrl, draft, unsortedVideoIds);
-  }, [draft, unsortedVideoIds]);
+      if (!savedValue) {
+        return;
+      }
+
+      const savedDraft = JSON.parse(savedValue) as SavedDraft;
+      const validation = projectSubmissionSchema.safeParse(savedDraft.draft);
+
+      if (!validation.success || !Array.isArray(savedDraft.unsortedVideoIds)) {
+        localStorage.removeItem(SAVED_DRAFT_KEY);
+        return;
+      }
+
+      const draftVideoIds = new Set(
+        validation.data.videos.map((video) => video.videoId),
+      );
+      setDraft(validation.data);
+      setSourceUrl(validation.data.sourceUrl);
+      setUnsortedVideoIds(
+        new Set(
+          savedDraft.unsortedVideoIds.filter((videoId) =>
+            draftVideoIds.has(videoId),
+          ),
+        ),
+      );
+      setFetchStatus("DRAFT_LOADED");
+    } catch {
+      localStorage.removeItem(SAVED_DRAFT_KEY);
+    }
+  }, []);
 
   const submitForReview = () => {
     if (!draft) {
@@ -202,7 +232,7 @@ const App = () => {
       await submitProject(validation.data);
       messageApi.success("Project queued successfully");
       setIsReviewModalOpen(false);
-      clearCachedPlaylistDraft(draft.sourceUrl);
+      localStorage.removeItem(SAVED_DRAFT_KEY);
       setDraft(null);
       setUnsortedVideoIds(new Set());
       setIncludedVideoIds(new Set());
@@ -339,11 +369,6 @@ const App = () => {
                             draft.sourceUrl === trimmedSourceUrl
                               ? { draft, unsortedVideoIds }
                               : null;
-                          const cachedPlaylistDraft = !draft
-                            ? readCachedPlaylistDraft(trimmedSourceUrl)
-                            : null;
-                          const mergeBase =
-                            currentPlaylistDraft ?? cachedPlaylistDraft;
 
                           if (draft && !currentPlaylistDraft) {
                             const shouldReset = window.confirm(
@@ -365,12 +390,20 @@ const App = () => {
                             setFetchStatus("FETCHING");
                             setFetchError(undefined);
                             setFetchErrorCode(undefined);
-                            const metadata = await fetchMetadata(trimmedSourceUrl);
+                            const cachedMetadata =
+                              readCachedPlaylistMetadata(trimmedSourceUrl);
+                            const metadata =
+                              cachedMetadata ??
+                              (await fetchMetadata(trimmedSourceUrl));
 
-                            if (mergeBase && metadata.sourceKind === "PLAYLIST") {
+                            if (!cachedMetadata && metadata.sourceKind === "PLAYLIST") {
+                              writeCachedPlaylistMetadata(trimmedSourceUrl, metadata);
+                            }
+
+                            if (currentPlaylistDraft && metadata.sourceKind === "PLAYLIST") {
                               const mergedDraft = mergeMetadataIntoDraft(
-                                mergeBase.draft,
-                                mergeBase.unsortedVideoIds,
+                                currentPlaylistDraft.draft,
+                                currentPlaylistDraft.unsortedVideoIds,
                                 metadata,
                               );
                               setDraft(mergedDraft.draft);
@@ -394,8 +427,10 @@ const App = () => {
                             setIsReviewModalOpen(false);
                             setFetchStatus("DRAFT_LOADED");
                             messageApi.success(
-                              mergeBase && metadata.sourceKind === "PLAYLIST"
-                                ? "Playlist refreshed successfully"
+                              cachedMetadata
+                                ? "Playlist loaded from cache"
+                                : currentPlaylistDraft && metadata.sourceKind === "PLAYLIST"
+                                  ? "Playlist refreshed successfully"
                                 : "Metadata extracted successfully",
                             );
                           } catch (error) {
@@ -486,7 +521,13 @@ const App = () => {
             />
             <Route
               path="/settings"
-              element={<SettingsScreen />}
+              element={
+                <SettingsScreen
+                  onPlaylistCacheClear={() => {
+                    messageApi.success("Cached playlists cleared");
+                  }}
+                />
+              }
             />
           </Routes>
         </Content>

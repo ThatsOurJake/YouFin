@@ -75,6 +75,8 @@ export const metadataVideoSchema = z.object({
   releaseYear: z.number().int().min(1900).max(3000).optional(),
   autoSeasonNumber: z.number().int().min(SEASON_NUMBER_MIN).optional(),
   autoEpisodeNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
+  displaySeasonNumber: z.number().int().min(SEASON_NUMBER_MIN).optional(),
+  displayEpisodeNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
 });
 
 export const metadataResponseSchema = z.object({
@@ -106,6 +108,8 @@ export const episodeDetailsSchema = z.object({
   seriesTitle: z.string().min(1),
   seasonNumber: z.number().int().min(SEASON_NUMBER_MIN),
   episodeNumber: z.number().int().min(POSITIVE_INT_MIN),
+  displaySeasonNumber: z.number().int().min(SEASON_NUMBER_MIN).optional(),
+  displayEpisodeNumber: z.number().int().min(POSITIVE_INT_MIN).optional(),
   episodeTitle: z.string().min(1),
 });
 

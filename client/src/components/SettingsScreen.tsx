@@ -5,10 +5,15 @@ import {
   fetchCookiesSettings,
   saveCookiesSettings,
 } from "../api/api-client";
+import { clearCachedPlaylistMetadata } from "../utils/playlist-session-cache";
 
 const { Text, Title } = Typography;
 
-export const SettingsScreen = () => {
+interface SettingsScreenProps {
+  onPlaylistCacheClear: () => void;
+}
+
+export const SettingsScreen = ({ onPlaylistCacheClear }: SettingsScreenProps) => {
   const [cookiesText, setCookiesText] = useState("");
   const [configured, setConfigured] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -66,6 +71,11 @@ export const SettingsScreen = () => {
     }
   };
 
+  const handleClearPlaylistCache = () => {
+    clearCachedPlaylistMetadata();
+    onPlaylistCacheClear();
+  };
+
   return (
     <section className="settings-screen">
       {messageContext}
@@ -99,6 +109,16 @@ export const SettingsScreen = () => {
             Clear Saved Cookies
           </Button>
         </Space>
+
+        <Title level={3} className="u-mt-lg">Playlist Cache</Title>
+        <Text type="secondary">
+          Cached playlist metadata avoids fetching the same playlist again.
+        </Text>
+        <div className="u-mt-md">
+          <Button danger onClick={handleClearPlaylistCache}>
+            Clear Cached Playlists
+          </Button>
+        </div>
       </div>
     </section>
   );

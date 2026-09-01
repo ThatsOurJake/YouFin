@@ -1,55 +1,45 @@
-import type { ProjectSubmission } from "@yt/shared";
+import { type MetadataResponse, metadataResponseSchema } from "@yt/shared";
 
-const PLAYLIST_CACHE_KEY_PREFIX = "youfin.playlistCache.v1::";
-
-interface CachedPlaylistDraft {
-  draft: ProjectSubmission;
-  unsortedVideoIds: string[];
-}
+const PLAYLIST_CACHE_KEY_PREFIX = "youfin.playlistMetadataCache.v1::";
 
 const getCacheKey = (sourceUrl: string) =>
   `${PLAYLIST_CACHE_KEY_PREFIX}${sourceUrl}`;
 
-export const readCachedPlaylistDraft = (sourceUrl: string) => {
+export const readCachedPlaylistMetadata = (sourceUrl: string) => {
   try {
-    const cachedValue = sessionStorage.getItem(getCacheKey(sourceUrl));
+    const cachedValue = localStorage.getItem(getCacheKey(sourceUrl));
 
     if (!cachedValue) {
       return null;
     }
 
-    const cachedDraft = JSON.parse(cachedValue) as CachedPlaylistDraft;
-
-    return {
-      draft: cachedDraft.draft,
-      unsortedVideoIds: new Set(cachedDraft.unsortedVideoIds),
-    };
+    return metadataResponseSchema.parse(JSON.parse(cachedValue));
   } catch {
     return null;
   }
 };
 
-export const writeCachedPlaylistDraft = (
+export const writeCachedPlaylistMetadata = (
   sourceUrl: string,
-  draft: ProjectSubmission,
-  unsortedVideoIds: Set<string>,
+  metadata: MetadataResponse,
 ) => {
   try {
-    const cachedDraft: CachedPlaylistDraft = {
-      draft,
-      unsortedVideoIds: [...unsortedVideoIds],
-    };
-
-    sessionStorage.setItem(getCacheKey(sourceUrl), JSON.stringify(cachedDraft));
+    localStorage.setItem(getCacheKey(sourceUrl), JSON.stringify(metadata));
   } catch {
-    // Draft caching is optional when browser storage is unavailable.
+    // Playlist caching is optional when browser storage is unavailable.
   }
 };
 
-export const clearCachedPlaylistDraft = (sourceUrl: string) => {
+export const clearCachedPlaylistMetadata = () => {
   try {
-    sessionStorage.removeItem(getCacheKey(sourceUrl));
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+
+      if (key?.startsWith(PLAYLIST_CACHE_KEY_PREFIX)) {
+        localStorage.removeItem(key);
+      }
+    }
   } catch {
-    // Draft caching is optional when browser storage is unavailable.
+    // Playlist caching is optional when browser storage is unavailable.
   }
 };
